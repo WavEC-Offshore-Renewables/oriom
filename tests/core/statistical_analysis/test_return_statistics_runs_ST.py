@@ -41,7 +41,7 @@ def make_energy_results():
     }
     return {
         name: [
-            pd.DataFrame(rows, columns=['energy_loss_Meur', 'En_loss_kWh'])
+            pd.DataFrame(rows, columns=['energy_loss_eur', 'En_loss_kWh'])
             for rows in run_rows
         ]
         for name, run_rows in sources.items()
@@ -186,7 +186,7 @@ class TestReturnStatisticsRunsST(unittest.TestCase):
 
     def test_aggregation_uses_all_rows_in_each_energy_dataframe(self):
         self.results.dfs_energy_yearly_dict['Availability_year_wind'][1] = pd.DataFrame({
-            'energy_loss_Meur': [0.01, 0.02, 0.03],
+            'energy_loss_eur': [0.01, 0.02, 0.03],
             'En_loss_kWh': [2, 4, 6],
         })
         self._run()
@@ -195,7 +195,7 @@ class TestReturnStatisticsRunsST(unittest.TestCase):
 
     def test_nan_values_are_skipped_by_pandas_sum(self):
         self.results.dfs_energy_yearly_dict['Availability_year_wind'][0].loc[
-            0, ['energy_loss_Meur', 'En_loss_kWh']
+            0, ['energy_loss_eur', 'En_loss_kWh']
         ] = float('nan')
         self._run()
         self.assertAlmostEqual(self.mock_cost_plot.call_args.kwargs['total_energy_losses_costs'][0], 0.11)
@@ -324,7 +324,7 @@ class TestReturnStatisticsRunsST(unittest.TestCase):
 
     def test_missing_energy_cost_column_raises_keyerror_before_plotting(self):
         self.results.dfs_energy_yearly_dict['Availability_year_pv'][0].drop(
-            columns='energy_loss_Meur', inplace=True
+            columns='energy_loss_eur', inplace=True
         )
         with self.assertRaises(KeyError):
             self._run()

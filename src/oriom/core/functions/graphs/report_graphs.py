@@ -268,7 +268,7 @@ def indirect_costs_per_year(
     use_percentiles = df_p10 is not None and df_p90 is not None
 
     # Calculate indirect costs in M€.
-    cost_avg = df['energy_loss_Meur']
+    cost_avg = df['energy_loss_eur']
 
     if use_percentiles:
         cost_p10 = (df_p10['En_loss_kWh'].to_numpy(dtype=float) * electricity_price / 1e9)

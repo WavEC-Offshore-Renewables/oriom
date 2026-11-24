@@ -228,8 +228,8 @@ def kpi_final_total_cost(
     # kpi_om['tot_energy_losses_costs'] = 0.0
     # for name, df_energy in energy_losses_dfs.items():
     #     if 'year' in name:
-    #         kpi_om['av_energy_losses_costs'] += df_energy['energy_loss_Meur'].sum() / inputs.stats.lifetime["value"]   
-    #         kpi_om['tot_energy_losses_costs'] += df_energy['energy_loss_Meur'].sum()
+    #         kpi_om['av_energy_losses_costs'] += df_energy['energy_loss_eur'].sum() / inputs.stats.lifetime["value"]   
+    #         kpi_om['tot_energy_losses_costs'] += df_energy['energy_loss_eur'].sum()
 
     # Extract years
     log_events = aux_functions.convert_stringtime(log_events, 'd_end')

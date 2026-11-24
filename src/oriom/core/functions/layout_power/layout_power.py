@@ -455,8 +455,10 @@ def energy_availability(
                 tech = descr,
                 degradation_rate=degradation_rate
             )
-            availability_tech_m['energy_loss_Meur'] = availability_tech_m['En_loss_kWh']*electricity_price / 1e9
-            availability_tech_y['energy_loss_Meur'] = availability_tech_y['En_loss_kWh']*electricity_price / 1e9
+            availability_tech_m['energy_loss_eur'] = availability_tech_m['En_loss_kWh']*electricity_price / 1e3
+            availability_tech_m['revenue_eur'] = (availability_tech_m['En_max_kWh'] - availability_tech_m['En_loss_kWh'])*electricity_price / 1e3
+            availability_tech_y['energy_loss_eur'] = availability_tech_y['En_loss_kWh']*electricity_price / 1e3
+            availability_tech_y['revenue_eur'] = (availability_tech_y['En_max_kWh'] - availability_tech_y['En_loss_kWh'])*electricity_price / 1e3
             
         else:
             availability_tech_m = pd.DataFrame()

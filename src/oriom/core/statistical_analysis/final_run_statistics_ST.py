@@ -128,7 +128,7 @@ def return_statistics_runs_ST(
         total_energy_losses_costs = total_energy_losses_finder(
             dfs_energy_yearly_dict = results_dict.dfs_energy_yearly_dict,
             n_runs = n_runs,
-            var = 'energy_loss_Meur'
+            var = 'energy_loss_eur'
         )
         total_energy_losses = total_energy_losses_finder(
             dfs_energy_yearly_dict = results_dict.dfs_energy_yearly_dict,

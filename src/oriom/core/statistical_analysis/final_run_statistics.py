@@ -395,11 +395,12 @@ def return_statistics_runs(
             tech = 'wave'
         else:
             continue
-
         # Calculate energy/economic indicators separately for each statistic
         for stat, df_yearly in stats.items():
             final_energy[f'{tech}_En_max_kWh_{stat}'] = df_yearly['En_max_kWh'].sum()
             final_energy[f'{tech}_En_loss_kWh_{stat}'] = df_yearly['En_loss_kWh'].sum()
+            final_energy[f'{tech}_En_availability_%_{stat}'] = df_yearly['En_availability'].mean()
+            final_energy[f'{tech}_Time_availability_%_{stat}'] = df_yearly['Time_availability'].mean()
             final_energy[f'{tech}_En_loss_€_{stat}'] = (final_energy[f'{tech}_En_loss_kWh_{stat}'] * electricity_cost_tech / 1e3)
             final_energy[f'{tech}_En_produced_kWh_{stat}'] = (final_energy[f'{tech}_En_max_kWh_{stat}'] - final_energy[f'{tech}_En_loss_kWh_{stat}'])
             final_energy[f'{tech}_AEP_kWh_{stat}'] = (final_energy[f'{tech}_En_produced_kWh_{stat}'] / n_lifetime)
