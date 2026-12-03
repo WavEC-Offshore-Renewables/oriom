@@ -145,7 +145,9 @@ class VesselDayCounter():
 
                         # Maximum number of vessels operating simultaneously
                         if events:
-                            # Process end events before start events at identical timestamps
+                            # Process end events before start events at identical timestamps. Round events at hour  
+                            events = [(timestamp.floor('h'), delta) for timestamp, delta in events]
+                            # Process end events (-1) before start events (+1) at identical hours
                             events.sort(key=lambda x: (x[0], x[1]))
                             concurrent_vessels = 0
                             max_concurrent_vessels = 0
