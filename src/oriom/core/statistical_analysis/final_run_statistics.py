@@ -341,7 +341,7 @@ def return_statistics_runs(
                 ws_V_guel.append(row)
 
         if sheet_prefix == "CTV_yearly_strategy":
-            final_economic_graphs.plot_ctv_annual_chart_strategy(df_ctv=df_stat_dict_CTV, save_dir=save_dir)
+            final_economic_graphs.plot_ctv_annual_chart_strategy(df_ctv=df_stat_dict_CTV, n_lifetime=n_lifetime, save_dir=save_dir)
             
     # Average type cost
     if results_dict.kpi_om_type_cost_list:

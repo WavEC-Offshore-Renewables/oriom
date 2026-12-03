@@ -6,7 +6,7 @@ import os
 from oriom.common.constants import COLORS_GRAPH
 
 
-def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, title: str = '', save_dir: str = None):
+def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, n_lifetime: int, title: str = '', save_dir: str = None):
     """Plot the CTV costs based on the number of vessels for long-term strategy."""
 
     cost_types = {
@@ -21,7 +21,7 @@ def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, title: str = '', save_d
         # AVG data
         if 'AVG' in df_ctv:
             df_avg = df_ctv['AVG']
-            ax.plot(df_avg['n_vessel'], df_avg[col] / (1e6 * 30), marker=marker, linestyle='-', color=color, label=f'{label} AVG')
+            ax.plot(df_avg['n_vessel'], df_avg[col] / (1e6 * n_lifetime), marker=marker, linestyle='-', color=color, label=f'{label} AVG')
 
         # P10-P90 data
         if 'P10' in df_ctv and 'P90' in df_ctv:
@@ -29,8 +29,8 @@ def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, title: str = '', save_d
             df_p90 = df_ctv['P90']
 
             x = df_p10['n_vessel']
-            y_p10 = df_p10[col] / (1e6 * 30)
-            y_p90 = df_p90[col] / (1e6 * 30)
+            y_p10 = df_p10[col] / (1e6 * n_lifetime)
+            y_p90 = df_p90[col] / (1e6 * n_lifetime)
 
             # Fill between P10 and P90
             ax.fill_between(x, y_p10, y_p90, color=color, alpha=0.15)

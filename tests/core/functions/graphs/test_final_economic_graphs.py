@@ -93,6 +93,7 @@ class TestFinalRunStatistics(unittest.TestCase):
     def test_plot_ctv_annual_chart_strategy(self):
         plot_ctv_annual_chart_strategy(
             df_ctv=self.df_ctv,
+            n_lifetime=1,
             title='Test',
             save_dir=self.save_dir,
         )
@@ -104,6 +105,7 @@ class TestFinalRunStatistics(unittest.TestCase):
 
         plot_ctv_annual_chart_strategy(
             df_ctv=df_ctv,
+            n_lifetime=1,
             title='Test',
             save_dir=self.save_dir,
         )
