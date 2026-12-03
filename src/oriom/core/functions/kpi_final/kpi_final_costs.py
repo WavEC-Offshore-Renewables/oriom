@@ -23,7 +23,6 @@ def kpi_final_total_cost(
     fuel_cost_mgo: float,
     fuel_cost_mdo: float,
     duration_shift: float,
-    n_lifetime: int,
     port_cost_annual: float,
     insurance_cost_annual: float,
     technician_cost_annual: float,
@@ -53,7 +52,6 @@ def kpi_final_total_cost(
         fuel_cost_hfo (int): Fuel cost €/ton.
         fuel_cost_mdo (int): Fuel cost €/ton.
         fuel_cost_mgo (int): Fuel cost €/ton.
-        n_lifetime (int): Year lifetime of the case study
         port_cost_annual (float): Annual port costs.
         insurance_cost_annual (float): Annual insurance costs.
         technician_cost_annual (float): Annual technician costs.
@@ -237,6 +235,8 @@ def kpi_final_total_cost(
     log_events['year'] = log_events['d_end'].dt.year
     log_events_merged['year'] = log_events_merged['d_end'].dt.year
     years = sorted(log_events_merged['year'].dropna().astype(int).unique())
+    if not years:
+        years = list(range(inputs.stats.start_year["value"], inputs.stats.start_year["value"] + inputs.stats.lifetime["value"]))
     kpi_om_year = None
     kpi_om_year_called = None
 
@@ -325,7 +325,7 @@ def kpi_final_total_cost(
             port_cost_annual = port_cost_annual,
             insurance_cost_annual = insurance_cost_annual,
             technician_cost_annual = technician_cost_annual,
-            n_lifetime = n_lifetime
+            n_lifetime = inputs.stats.lifetime["value"]
         )
 
     kpi_om = create_lifetime_cost(df = kpi_om)
@@ -337,7 +337,7 @@ def kpi_final_total_cost(
         ctv_dict = kpi_extra.data_ctv_long_term_strategy(
             v = ctv,
             log_events_merged = log_events_merged,
-            n_lifetime = n_lifetime,
+            n_lifetime = inputs.stats.lifetime["value"],
         )
     else:
         ctv_dict = {}

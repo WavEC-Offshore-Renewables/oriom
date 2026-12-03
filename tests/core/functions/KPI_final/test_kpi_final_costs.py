@@ -132,7 +132,7 @@ class TestKpiFinalTotalCost(unittest.TestCase):
         log_events, log_events_merged = self._make_logs()
 
         vessels = [DummyVessel("V1"), DummyVessel("V2")]
-        inputs = DummyInputs(2025, 2)
+        inputs = DummyInputs(2025, 1)
 
         # VesselDayCounter instance created inside kpi_final_total_cost
         mock_vdc_cls.return_value = DummyDayCounter(self._calendar_df())
@@ -158,7 +158,6 @@ class TestKpiFinalTotalCost(unittest.TestCase):
             [], [], [], [],                    # stats lists
             0, 0, 0,                           # fuel costs
             12,                                # duration_shift
-            2,                                 # n_lifetime
             1000, 2000, 3000,                  # port, insurance, technician
             mother_vessels=[]
         )
@@ -202,7 +201,7 @@ class TestKpiFinalTotalCost(unittest.TestCase):
             MagicMock(),
             [], [], [], [],
             0, 0, 0,
-            12, 1,
+            12,
             0, 0, 0,
             mother_vessels=[]
         )
@@ -256,7 +255,7 @@ class TestKpiFinalTotalCost(unittest.TestCase):
             MagicMock(),
             [], [], [], [],
             0, 0, 0,
-            12, 1,
+            12,
             0, 0, 0,
             mother_vessels=[]
         )

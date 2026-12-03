@@ -297,7 +297,6 @@ def results_block(
         fuel_cost_mgo=inputs.cost.fuel_cost_mgo["value"],
         fuel_cost_mdo=inputs.cost.fuel_cost_mdo["value"],
         duration_shift = inputs.tseries.shift_duration["value"],
-        n_lifetime=inputs.stats.lifetime["value"],
         port_cost_annual=inputs.cost.port_cost_year["value"],
         insurance_cost_annual=inputs.cost.insurance_cost_year["value"],
         technician_cost_annual=inputs.cost.technicians_year["value"],
