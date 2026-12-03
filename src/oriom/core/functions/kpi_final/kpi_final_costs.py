@@ -236,7 +236,7 @@ def kpi_final_total_cost(
     log_events_merged = aux_functions.convert_stringtime(log_events_merged, 'd_end')
     log_events['year'] = log_events['d_end'].dt.year
     log_events_merged['year'] = log_events_merged['d_end'].dt.year
-    years = range(inputs.stats.start_year["value"], inputs.stats.start_year["value"] + inputs.stats.lifetime["value"])
+    years = sorted(log_events_merged['year'].dropna().astype(int).unique())
     kpi_om_year = None
     kpi_om_year_called = None
 
