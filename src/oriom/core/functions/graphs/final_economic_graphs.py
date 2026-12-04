@@ -2,8 +2,10 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
 import os
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
-from oriom.common.constants import COLORS_GRAPH
+from oriom.common.constants import COLORS_GRAPH, legend_builder
 
 
 def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, n_lifetime: int, title: str = '', save_dir: str = None):
@@ -23,13 +25,15 @@ def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, n_lifetime: int, title:
             df_avg = df_ctv['AVG']
             ax.plot(df_avg['n_vessel'], df_avg[col] / (1e6 * n_lifetime), marker=marker, linestyle='-', color=color, label=f'{label} AVG')
 
-        # P10-P90 data
-        if 'P10' in df_ctv and 'P90' in df_ctv:
+        # P10-P50-P90 data
+        if 'P10' in df_ctv and 'P90' in df_ctv and 'P50' in df_ctv:
             df_p10 = df_ctv['P10']
+            df_p50 = df_ctv['P50']
             df_p90 = df_ctv['P90']
 
             x = df_p10['n_vessel']
             y_p10 = df_p10[col] / (1e6 * n_lifetime)
+            y_p50 = df_p50[col] / (1e6 * n_lifetime)
             y_p90 = df_p90[col] / (1e6 * n_lifetime)
 
             # Fill between P10 and P90
@@ -38,7 +42,8 @@ def plot_ctv_annual_chart_strategy(df_ctv: pd.DataFrame, n_lifetime: int, title:
             # P10 and P90 boundaries
             ax.plot(x, y_p10, linestyle='--', color=color, alpha=0.35)
             ax.plot(x, y_p90, linestyle='--', color=color, alpha=0.35)
-
+            ax.plot(df_p50['n_vessel'], y_p50, linestyle=':', linewidth=1.5, color=color, label=f'{label} P50')
+            
         # Single combined legend entry for P10-P90
         if 'P10' in df_ctv or 'P90' in df_ctv:
             ax.plot([], [], linestyle='--', color=color, alpha=0.6, label=f'{label} P10–P90')
@@ -68,14 +73,15 @@ def lifetime_cost(
 
     colors = COLORS_GRAPH
 
-    df_filtered = df.loc[df['AVG'] != 0, ['cost_type', 'P10', 'AVG', 'P90']].copy()
+    df_filtered = df.loc[df['AVG'] != 0, ['cost_type', 'P10', 'P50', 'AVG', 'P90']].copy()
     df_filtered['cost_type'] = (df_filtered['cost_type'].str.split('€').str[0].str.strip())
 
-    df_filtered = df_filtered.groupby('cost_type', as_index=False)[['P10', 'AVG', 'P90']].sum().sort_values('AVG')
+    df_filtered = df_filtered.groupby('cost_type', as_index=False)[['P10', 'P50', 'AVG', 'P90']].sum().sort_values('AVG')
 
     labels = [label.split('_', 1)[-1].replace('_', ' ') for label in df_filtered['cost_type']]
     values = df_filtered['AVG'].to_numpy(dtype=float)
     p10 = df_filtered['P10'].to_numpy(dtype=float)
+    p50 = df_filtered['P50'].to_numpy(dtype=float)
     p90 = df_filtered['P90'].to_numpy(dtype=float)
 
     total = values.sum()
@@ -95,6 +101,8 @@ def lifetime_cost(
         xerr=xerr,
         error_kw={'ecolor': 'black', 'capsize': 4, 'elinewidth': 1.2}
     )
+    # Add P50 markers
+    ax.scatter(p50, np.arange(len(labels)), color='darkred', marker='D', s=35, zorder=5, label='P50')
 
     max_value = max(p90) if len(p90) else 0
     ax.set_xlim(0, max_value * 1.35 if max_value > 0 else 1)
@@ -102,7 +110,7 @@ def lifetime_cost(
     for bar, value, percentage in zip(bars, values, percentages):
         ax.text(
             bar.get_width() + max_value * 0.015,
-            bar.get_y() + (bar.get_height() / 3),
+            bar.get_y() + (bar.get_height() / 4),
             f'{value:,.0f} € ({percentage:.1f}%)',
             va='center',
             fontsize=11
@@ -118,8 +126,9 @@ def lifetime_cost(
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.spines['bottom'].set_visible(True)
-
-    plt.tight_layout()
+    
+    handles = legend_builder(has_percentiles=True)
+    plt.legend(handles=handles, loc = 'lower right')
 
     if save_dir:
         plt.savefig(os.path.join(save_dir, f'{title.lower()}.png'),dpi=300,bbox_inches='tight')
@@ -186,6 +195,9 @@ def yearly_vessel_cost(
         spine.set_visible(False)
     ax.spines['bottom'].set_visible(True)
     plt.tight_layout()
+    
+    handles = legend_builder(has_percentiles=False)
+    plt.legend(handles=handles, loc='lower right')
 
     if save_dir:
         plt.savefig(os.path.join(save_dir, 'yearly_vessels_cost.png'), dpi=300, bbox_inches='tight')

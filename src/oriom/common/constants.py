@@ -2,6 +2,10 @@
 
 # Failure list level available to select
 
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+
+
 FAILURE_NODE_LEVEL_LIST = [
     'shore', 'substation', 'mv_transformer', 'string', 'hub',
     'circuit_braker', 'switcher', 'inverter', 'device', 'last_string_device'
@@ -83,6 +87,7 @@ EVENT_LOG_ORDER = {
 
 PERCENTILE_DICT = {
     "P10": 10,
+    "P50": 50,
     "AVG": '',
     "P90": 90,
 }
@@ -92,3 +97,10 @@ COLORS_GRAPH = [
     '#EDC948', '#B07AA1', '#FF9DA7', '#BAB0AC', '#86BCB6',
     '#FABFD2', '#D37295', '#8CD17D', '#C49C94', '#7F7F7F'
 ]
+
+def legend_builder(has_percentiles: bool = False):
+    handles = [Patch(facecolor='skyblue', edgecolor='black', label='AVG')]
+    if has_percentiles:
+        handles.append(Line2D([0], [0], color='darkred', marker='D', linestyle='None', markersize=6, label='P50'))
+        handles.append(Line2D([0], [0], color='black', linewidth=1.2, marker='_', markersize=8, label='P10–P90' ))
+    return handles

@@ -1,10 +1,12 @@
 import os
+from matplotlib.patches import Patch
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from copy import deepcopy
+from matplotlib.lines import Line2D
 
-from oriom.common.constants import COLORS_GRAPH
+from oriom.common.constants import COLORS_GRAPH, legend_builder
 
 
 """Relevant graphs based on results."""
@@ -250,6 +252,7 @@ def indirect_costs_per_year(
         name_file: str = None,
         save_dir: str = None,
         df_p10: pd.DataFrame = None,
+        df_p50: pd.DataFrame = None,
         df_p90: pd.DataFrame = None
     ):
     """Plot yearly indirect costs with optional P10-P90 error bars.
@@ -260,19 +263,21 @@ def indirect_costs_per_year(
         name_file (str, optional): Name used in the output filename.
         save_dir (str, optional): Directory where the plot is saved.
         df_p10 (pd.DataFrame, optional): P10 yearly energy results.
+        df_p50 (pd.DataFrame, optional): P50 yearly energy results.
         df_p90 (pd.DataFrame, optional): P90 yearly energy results.
     """
     years = df['Years'].to_numpy()
     energy_av = df['En_availability'].to_numpy(dtype=float)
 
-    use_percentiles = df_p10 is not None and df_p90 is not None
+    use_percentiles = df_p10 is not None and df_p50 is not None and df_p90 is not None
 
     # Calculate indirect costs in M€.
-    cost_avg = df['energy_loss_eur']
+    cost_avg = df['energy_loss_eur'] / 1e6
 
     if use_percentiles:
-        cost_p10 = (df_p10['En_loss_kWh'].to_numpy(dtype=float) * electricity_price / 1e9)
-        cost_p90 = (df_p90['En_loss_kWh'].to_numpy(dtype=float) * electricity_price / 1e9)
+        cost_p10 = (df_p10['energy_loss_eur'].to_numpy(dtype=float) / 1e6)
+        cost_p50 = (df_p50['energy_loss_eur'].to_numpy(dtype=float) / 1e6)
+        cost_p90 = (df_p90['energy_loss_eur'].to_numpy(dtype=float) / 1e6)
 
     # Remove the final year if energy availability is 100%.
     if len(energy_av) and energy_av[-1] == 100:
@@ -280,6 +285,7 @@ def indirect_costs_per_year(
         cost_avg = cost_avg[:-1]
         if use_percentiles:
             cost_p10 = cost_p10[:-1]
+            cost_p50 = cost_p50[:-1]
             cost_p90 = cost_p90[:-1]
 
     if len(cost_avg) == 0:
@@ -300,12 +306,13 @@ def indirect_costs_per_year(
             capsize=4,
             elinewidth=1.2
         )
+        ax.scatter(years, cost_p50, color='darkred', marker='D', label='P50', s=35)
 
     ax.set_xticks([year for year in years if year % 5 == 0])
     ax.grid(axis='y', linestyle='--', alpha=0.7)
     ax.set_axisbelow(True)
     ax.set_xlabel('Years')
-    ax.set_ylabel('Indirect costs (M€)')
+    ax.set_ylabel('Revenue losses (M€)')
 
     min_cost = np.nanmin(cost_p10) if use_percentiles else np.nanmin(cost_avg)
     max_cost = np.nanmax(cost_p90) if use_percentiles else np.nanmax(cost_avg)
@@ -313,9 +320,12 @@ def indirect_costs_per_year(
 
     title = 'Indirect costs per year'
     ax.set_title(title)
-
+    
+    handles = legend_builder(has_percentiles=use_percentiles)
+    plt.legend(handles=handles)
+    
     fig.tight_layout()
-
+    
     if save_dir is not None:
         fig.savefig(os.path.join(save_dir, f'yearly_indirect_costs_{name_file}.jpg'), dpi=300, bbox_inches='tight')
 
@@ -345,6 +355,7 @@ def farm_availability(
 
     if has_percentiles:
         df_p10 = df_['P10']
+        df_p50 = df_['P50']
         df_p90 = df_['P90']
 
     if energy_av[-1] == 100 and len(energy_av)>1:
@@ -353,6 +364,7 @@ def farm_availability(
         time_av = time_av[:-1]
         if has_percentiles:
             df_p10 = df_p10.iloc[:-1]
+            df_p50 = df_p50.iloc[:-1]
             df_p90 = df_p90.iloc[:-1]
 
     avg_time = df['Time_availability'].mean()
@@ -370,9 +382,13 @@ def farm_availability(
             (energy_av - df_p10['En_availability'].to_numpy()).clip(min=0),
             (df_p90['En_availability'].to_numpy() - energy_av).clip(min=0)
         ]
+        p50_en = df_p50['En_availability'].to_numpy()
+        p50_time = df_p50['Time_availability'].to_numpy()
 
     plt.figure(figsize=(15, 6))
     plt.bar(years, time_av, color='skyblue', edgecolor='black', yerr=yerr_time, capsize=3)
+    if has_percentiles:
+        plt.scatter(years, p50_time, color='darkred', marker='D', s=35, zorder=5, label='P50')
     plt.grid(axis='y')
     xticks_filtered = [year for year in years if year % 5 == 0]
     plt.xticks(xticks_filtered)
@@ -380,18 +396,28 @@ def farm_availability(
     plt.ylabel('Time availability %')
     plt.ylim(min(time_av) * 0.9, 100)
     plt.title('Time availability per year: Avg %i' % avg_time)
+    
+    handles = legend_builder(has_percentiles=has_percentiles)
+    plt.legend(handles=handles, loc='best')
+    
     if save_dir is not None:
         plt.savefig(os.path.join(save_dir, 'time_availability_' + str(name_file or '') + '.jpg'), bbox_inches='tight')
     plt.close()
 
     plt.figure(figsize=(15, 6))
     plt.bar(years, energy_av, color='skyblue', edgecolor='black', yerr=yerr_en, capsize=3)
+    if has_percentiles:
+        plt.scatter(years, p50_en, color='darkred', marker='D', s=35, zorder=5, label='P50')
     plt.grid(axis='y')
     plt.xticks(xticks_filtered)
     plt.xlabel('Years')
     plt.ylabel('Energy availability %')
     plt.ylim(min(energy_av) * 0.9, 100)
     plt.title('Energy availability per year: Avg %i' % avg_en)
+    
+    handles = legend_builder(has_percentiles=has_percentiles)
+    plt.legend(handles=handles, loc='best')
+    
     if save_dir is not None:
         plt.savefig(os.path.join(save_dir, 'energy_availability_' + str(name_file or '') + '.jpg'), bbox_inches='tight')
     plt.close()
@@ -571,7 +597,7 @@ def lifetime_cost(
 
     colors = COLORS_GRAPH
 
-    df_filtered = df.loc[df['values'] != 0, ['cost_type', 'values']].copy()
+    df_filtered = df.loc[df['values'] != 0, ['cost_type', 'values']].copy().sort_values('values')
     df_filtered['cost_type'] = (df_filtered['cost_type'].str.split('€').str[0].str.strip())
 
     labels = [label.split('_', 1)[-1].replace('_', ' ') for label in df_filtered['cost_type']]
@@ -613,6 +639,9 @@ def lifetime_cost(
     for spine in ax.spines.values():
         spine.set_visible(False)
     ax.spines['bottom'].set_visible(True)
+    
+    handles = legend_builder(has_percentiles=False)
+    plt.legend(handles=handles, loc='lower right')
 
     plt.tight_layout()
 

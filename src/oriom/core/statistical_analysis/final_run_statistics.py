@@ -240,6 +240,7 @@ def return_statistics_runs(
     wb_resume = openpyxl.Workbook()
     wb_Y_cost = openpyxl.Workbook()
     wb_V_fuel = openpyxl.Workbook()
+    wb_CTV = openpyxl.Workbook()
     wb_E_month = openpyxl.Workbook()
     wb_E_year = openpyxl.Workbook()
 
@@ -335,10 +336,13 @@ def return_statistics_runs(
             if sheet_prefix == "CTV_yearly_strategy":
                 df_stat.insert(0, 'n_vessel', range(len(df_stat)))
                 df_stat_dict_CTV[stat] = df_stat
-
-            ws_V_guel = wb_V_fuel.create_sheet(title=f"{sheet_prefix}_{stat}")
-            for row in dataframe_to_rows(df_stat, index=False, header=True):
-                ws_V_guel.append(row)
+                ws_CTV = wb_CTV.create_sheet(title=f"{sheet_prefix}_{stat}")
+                for row in dataframe_to_rows(df_stat, index=False, header=True):
+                    ws_CTV.append(row)
+            else:
+                ws_V_fuel = wb_V_fuel.create_sheet(title=f"{sheet_prefix}_{stat}")
+                for row in dataframe_to_rows(df_stat, index=False, header=True):
+                    ws_V_fuel.append(row)
 
         if sheet_prefix == "CTV_yearly_strategy":
             final_economic_graphs.plot_ctv_annual_chart_strategy(df_ctv=df_stat_dict_CTV, n_lifetime=n_lifetime, save_dir=save_dir)
@@ -412,6 +416,7 @@ def return_statistics_runs(
         report_graphs.indirect_costs_per_year(
             df=stats['AVG'],
             df_p10=stats['P10'],
+            df_p50=stats['P50'],
             df_p90=stats['P90'],
             electricity_price=electricity_cost_tech,
             name_file=k[17:],
@@ -457,6 +462,7 @@ def return_statistics_runs(
                 {
                     'Descriptions': key.rsplit('_', 1)[0],
                     'P10': df_.get(f'{key.rsplit("_", 1)[0]}_P10'),
+                    'P50': df_.get(f'{key.rsplit("_", 1)[0]}_P50'),
                     'AVG': df_.get(f'{key.rsplit("_", 1)[0]}_AVG'),
                     'P90': df_.get(f'{key.rsplit("_", 1)[0]}_P90'),
                 } for key in df_ if key.endswith('_P10')]
@@ -467,9 +473,9 @@ def return_statistics_runs(
     # SAVE RESULTS
     #--------------------  
     for wb_, ws_, file_name in zip(
-        [wb_resume, wb_Y_cost, wb_V_fuel, wb_E_month, wb_E_year],
-        [ws, None, None, None, None],
-        ["Average_results.xlsx", "Yearly_costs.xlsx", "Fuel_vessel_use.xlsx", "Availability_month_wind.xlsx", "Availability_year_wind.xlsx"]
+        [wb_resume, wb_Y_cost, wb_CTV, wb_V_fuel, wb_E_month, wb_E_year],
+        [ws, None, None, None, None, None],
+        ["Average_results.xlsx", "Yearly_costs.xlsx", "CTV_costs.xlsx", "Fuel_vessel_use.xlsx", "Availability_month_wind.xlsx", "Availability_year_wind.xlsx"]
     ):
         if ws_ is not None:
             wb_._sheets = [ws_] + [s for s in wb_._sheets if s != ws_]

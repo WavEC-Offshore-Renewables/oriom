@@ -55,6 +55,7 @@ class TestFinalRunStatistics(unittest.TestCase):
                 'lifetime_fixed_port_cost €',
             ],
             'P10': [800, 400, 0, 1800],
+            'P50': [900, 450, 0, 1900],
             'AVG': [1000, 500, 0, 2000],
             'P90': [1200, 600, 0, 2200],
         })
