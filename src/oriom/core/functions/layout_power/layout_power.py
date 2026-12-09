@@ -46,6 +46,7 @@ def recicle_file(inputs, r, tech_devices):
             tech_files_exist = all(os.path.exists(paths[tech][op]) for op in op_types)
             # recicle
             if tech_files_exist:
+                for op_type in op_types:
                     df = pd.read_csv(paths[tech][op_type])
                     if not df.empty:
                         aux_functions.convert_stringtime(df, 'Date')
