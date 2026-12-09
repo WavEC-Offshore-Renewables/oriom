@@ -119,10 +119,7 @@ def run(config: ConfigRun | None = None):
     )
 
     # Log configuration parameters
-    Config.log_parameters(
-        logger=logging,
-        inputs_gen=inputs_gen
-    )
+    Config.log_parameters(logger=logging, inputs_gen=inputs_gen)
 
     if Config.BASEFILES_FROM_EXCEL is False and Config.EXCEL_FILE_PATH is None:
         logging.warning('This run is using the test files')

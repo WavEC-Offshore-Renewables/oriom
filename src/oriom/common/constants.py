@@ -72,7 +72,7 @@ FORMATS_DATETIME = [
     "%m-%d-%Y %H:%M:%S"
 ]
 
-METOCEAN_COLUMNS = ['datetime', 'hs', 'tp', 'te', 'ws', 'ws_hub', 'cs', 'si', 'light']
+METOCEAN_COLUMNS = ['datetime', 'hs', 'tp', 'te', 'ws', 'wd', 'ws_hub', 'cs', 'si', 'light']
 
 EVENT_LOG_ORDER = {
     "failure": 0,

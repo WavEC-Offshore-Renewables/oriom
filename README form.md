@@ -258,9 +258,10 @@ If private functions are not found it will not be possible:
             hs: Significant Wave variable of the timestep in [m]
             tp: Peak Period variable of the timestep in [s]
             ws: Wind speed variable of the timestep [m/s]
+            wd: Wind direction variable of the timestep [º]
             cs: Current speed variable of the timestep in [m/s]
-            
 
+    No negative value must be found in these columns
 
 - **Additional Metocean tow file**:
 
