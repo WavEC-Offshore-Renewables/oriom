@@ -38,7 +38,7 @@ class TestMetocean(unittest.TestCase):
 
         self.assertEqual(
                 metocean.df_timeseries.columns.tolist(),
-                ['hs', 'tp', 'ws', 'ws_hub', 'cs', 'light', 'te']
+                ['hs', 'tp', 'ws', 'wd', 'ws_hub', 'cs', 'light', 'te']
         )
         self.assertEqual(metocean.df_timeseries.index.name, 'datetime')
 
@@ -152,7 +152,12 @@ class TestMetocean(unittest.TestCase):
         idx = pd.to_datetime(
             ["2025-01-01 00:00", "2025-01-01 01:00", "2025-01-01 03:00"]
         )
-        df = pd.DataFrame({"hs": [0.0, 0.0, 0.0]}, index=idx)
+        df = pd.DataFrame({
+            "hs": [0.0, 0.0, 0.0],
+            "ws": [0.0, 0.0, 0.0],
+            "tp": [0.0, 0.0, 0.0],
+            "wd": [0.0, 0.0, 0.0]
+        }, index=idx)
         df.index.name = "datetime"
         metocean.df_timeseries = df
 
@@ -172,7 +177,13 @@ class TestMetocean(unittest.TestCase):
 
         # Regular Serie but with 30 minutes step
         idx = pd.date_range("2025-01-01 00:00", periods=4, freq="30min")
-        df = pd.DataFrame({"hs": [0.0, 0.0, 0.0, 0.0]}, index=idx)
+        df = pd.DataFrame({
+            "hs": [0.0, 0.0, 0.0, 0.0], 
+            "ws": [0.0, 0.0, 0.0, 0.0],
+            "tp": [0.0, 0.0, 0.0, 0.0],
+            "wd": [0.0, 0.0, 0.0, 0.0]},
+            index=idx
+        )
         df.index.name = "datetime"
         metocean.df_timeseries = df
 
@@ -193,7 +204,12 @@ class TestMetocean(unittest.TestCase):
         metocean = deepcopy(self.metocean)
 
         idx = pd.to_datetime(["2020-01-01", "2030-01-01"])
-        df = pd.DataFrame({"hs": [0.0, 0.0]}, index=idx)
+        df = pd.DataFrame({
+            "hs": [0.0, 0.0],
+            "ws": [0.0, 0.0],
+            "tp": [0.0, 0.0],
+            "wd": [0.0, 0.0]
+        }, index=idx)
         df.index.name = "datetime"
         metocean.df_timeseries = df
 
@@ -207,6 +223,34 @@ class TestMetocean(unittest.TestCase):
         ):
             metocean._check_timestep_consistency(DummyStatInputs)
 
+    def test_check_timestep_consistency_negative_values(self):
+        """
+        Verify that negative values in metocean variables
+        (ws, hs, tp, wd) raise a ValueError.
+        """
+        metocean = deepcopy(self.metocean)
+
+        class DummyStatInputs:
+            start_year = {"value": 2018}
+            lifetime = {"value": 1}
+
+        for column in ['ws', 'hs', 'tp', 'wd']:
+            with self.subTest(column=column):
+                df = metocean.df_timeseries.copy()
+
+                # Introduce a negative value
+                df[column] = 1.0
+                df.iloc[0, df.columns.get_loc(column)] = -1.0
+
+                metocean.df_timeseries = df
+
+                with self.assertRaisesRegex(
+                    ValueError, f"Negative values found in '{column}'"
+                ):
+                    metocean._check_timestep_consistency(DummyStatInputs)
+
+                # Restore original timeseries
+                metocean.df_timeseries = self.metocean.df_timeseries.copy()
 
 if __name__ == "__main__":
     unittest.main()

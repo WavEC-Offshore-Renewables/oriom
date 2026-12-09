@@ -107,14 +107,14 @@ def _prices(price, index: pd.DatetimeIndex) -> pd.Series:
 
 
 def _availability(events: pd.DataFrame, index: pd.DatetimeIndex) -> pd.Series:
-    if not {'Date', 'Perc_availability'}.issubset(events.columns):
-        raise ValueError('Missing Date/Perc_availability in corrective events')
-    df = events[['Date', 'Perc_availability']].copy()
+    if not {'datetime', 'Perc_availability'}.issubset(events.columns):
+        raise ValueError('Missing datetime/Perc_availability in corrective events')
+    df = events[['datetime', 'Perc_availability']].copy()
     df['Perc_availability'] = pd.to_numeric(df['Perc_availability'], errors='coerce')
-    df = df.dropna().sort_values('Date', kind='stable')
+    df = df.dropna().sort_values('datetime', kind='stable')
     # Multiple simultaneous events can share a timestamp. The event log's
     # LAST recorded aggregate availability is the post-event state.
-    df = df.drop_duplicates('Date', keep='last').set_index('Date')
+    df = df.drop_duplicates('datetime', keep='last').set_index('datetime')
     if df.empty:
         raise ValueError('No valid availability events')
     # Carry forward most recent state, but never assume 100% before first event.

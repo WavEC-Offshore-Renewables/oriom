@@ -157,6 +157,14 @@ class Metocean():
         """
         df_timeseries = deepcopy(self.df_timeseries)
         df_timeseries.reset_index(inplace=True)
+
+        for col in ['ws', 'hs', 'tp', 'wd']:
+            if col not in df_timeseries.columns:
+                raise ValueError(f"Column '{col}' is missing from df_timeseries. Metocean require these columns: 'ws', 'hs', 'tp', 'wd'")
+        for col in ['ws', 'hs', 'tp', 'wd', 'cs', 'ws_hub', 'si']:
+            if col in df_timeseries.columns and (df_timeseries[col] < 0).any():
+                raise ValueError(f"Negative values found in '{col}' column of df_timeseries.")
+                
         df_metocean_diff = df_timeseries["datetime"].diff()
         if df_metocean_diff.mean() != df_metocean_diff.iloc[1]:
             logging.error('Metocean: timeseries has some inconsitency with timesteps')

@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for ORIOM short-term operational visualisations.
-
-The tests exercise the real numerical and plotting functions. Matplotlib uses a
-headless backend, and no real ORIOM data files, external APIs or GUIs are needed.
-
-Target module discovery (in order):
-    1. ORIOM_ST_VISUALISATIONS_MODULE: fully qualified Python module name.
-    2. ORIOM_ST_VISUALISATIONS_PATH: exact path to the source file.
-    3. Automatic search below <repository>/src/oriom/ for create_ST_figures.
-
-Run from the repository root:
-    python tests/core/functions/graphs/test_ST_visualisations.py
-
-Run against an explicitly specified source module (PowerShell):
-    $env:ORIOM_ST_VISUALISATIONS_MODULE = 'oriom.core.functions.graphs.my_module'
-    python tests/core/functions/graphs/test_ST_visualisations.py
-"""
+"""Regression tests for ORIOM short-term operational visualisations."""
 
 from __future__ import annotations
 
@@ -100,7 +84,7 @@ def make_power(values=(1000, 2000, 4000, 1000), start="2026-01-10 08:00"):
 def make_corrective(index, percentages=(100, 50, 50, 100)):
     """Create state-change events; the caller supplies event timestamps."""
     return pd.DataFrame(
-        {"Date": list(index), "Perc_availability": list(percentages)}
+        {"datetime": list(index), "Perc_availability": list(percentages)}
     )
 
 
@@ -339,17 +323,17 @@ class TestAvailability(unittest.TestCase):
 
     def test_missing_required_columns_raise(self):
         for bad in (
-            pd.DataFrame({"Date": [self.index[0]]}),
+            pd.DataFrame({"datetime": [self.index[0]]}),
             pd.DataFrame({"Perc_availability": [100]}),
         ):
             with self.subTest(columns=list(bad.columns)):
-                with self.assertRaisesRegex(ValueError, "Missing Date"):
+                with self.assertRaisesRegex(ValueError, "Missing datetime"):
                     visuals._availability(bad, self.index)
 
     def test_empty_events_raise(self):
         with self.assertRaisesRegex(ValueError, "No valid availability events"):
             visuals._availability(
-                pd.DataFrame(columns=["Date", "Perc_availability"]), self.index
+                pd.DataFrame(columns=["datetime", "Perc_availability"]), self.index
             )
 
     def test_non_numeric_event_is_dropped(self):

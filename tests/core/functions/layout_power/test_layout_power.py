@@ -257,6 +257,13 @@ class TestEnergyAvailabilityWindIntegration(unittest.TestCase):
                         "2025-01-03 00:00:00",
                     ]
                 ),
+                "datetime": pd.to_datetime(
+                    [
+                        "2025-01-01 00:00:00",
+                        "2025-01-02 00:00:00",
+                        "2025-01-03 00:00:00",
+                    ]
+                ),
                 "Perc_availability": [100.0, 50.0, 100.0],
                 "Power_loss_kW": [0.0, 10.0, 0.0],
             }
@@ -278,7 +285,7 @@ class TestEnergyAvailabilityWindIntegration(unittest.TestCase):
         preventive_res['pv'] = pd.DataFrame()
 
         # --- df_corrective for wind (3 rows for time_op>0) ---
-        mock_corrective_layout.return_value = (corrective_res)
+        mock_corrective_layout.return_value = (corrective_res, corrective_res)
         # --- df_preventive for wind ---
         mock_preventive_energy.return_value = (preventive_res)
 
@@ -490,9 +497,9 @@ class TestRecicleFile(unittest.TestCase):
         mock_exists.return_value = True
         # read_csv alternates: corrective then preventive for each tech
         mock_read_csv.side_effect = [
-            df_corr.copy(), df_prev.copy(),  # wind
-            df_corr.copy(), df_prev.copy(),  # wave
-            df_corr.copy(), df_prev.copy(),  # pv
+            df_corr.copy(), df_corr.copy(), df_prev.copy(),  # wind
+            df_corr.copy(), df_corr.copy(), df_prev.copy(),  # wave
+            df_corr.copy(), df_corr.copy(), df_prev.copy(),  # pv
         ]
 
         inputs = self._make_inputs('some/path')
@@ -519,8 +526,8 @@ class TestRecicleFile(unittest.TestCase):
 
         mock_exists.return_value = True
         mock_read_csv.side_effect = [
-            df_corr.copy(), df_prev.copy(),  # wind
-            df_corr.copy(), df_prev.copy(),  # pv
+            df_corr.copy(), df_corr.copy(), df_prev.copy(),  # wind
+            df_corr.copy(), df_corr.copy(), df_prev.copy(),  # pv
         ]
 
         inputs = self._make_inputs('some/path')
