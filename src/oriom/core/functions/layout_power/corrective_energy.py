@@ -5,52 +5,87 @@ import time
 
 from oriom.utils.read_dataframe_value import approximate_hourly_data
 from oriom.utils import aux_functions
+from oriom.common.constants import COLS_TO_EXCLUDE, COLS_TO_FILL
 
 from oriom.core.functions.layout_power.layout_percentage import return_percentage
 from oriom.core.functions.layout_power.pv_power_calculation import calculate_energy_loss_pv
 
 
-def timeseries_energy_calculation(df_tech: pd.DataFrame, timeseries: pd.DataFrame, tech1: str)-> list:
-    """
-    For each relevant event date take the sum of power produced
-    by the entire farm from start date to end date. Return a list of energy values."""
+def counter_Loc(df_tech_energy: pd.DataFrame) -> pd.DataFrame:
+    """Count the number of active Locs at each event and return a new dataframe with the updated Loc column"""
 
-    energy_list = []
-    power_col = 'p_' + tech1
-    for i in range(len(df_tech) - 1):
-        row = df_tech.iloc[i]
-        next_row = df_tech.iloc[i+1]
-        date_start = approximate_hourly_data(row['Date'])
-        date_end = approximate_hourly_data(next_row['Date'])
-        mask = (timeseries.index >= date_start) & (timeseries.index < date_end)
-        power_data = timeseries.loc[mask, power_col]
-        energy_list.append(power_data.sum())
-    energy_list.append(energy_list[-1])
-    return energy_list
+    # Round datetime to nearest hour and Sort events chronologically 
+    df_tech_energy['datetime'] = df_tech_energy['Date'].dt.round('h')
+    df_tech_energy = df_tech_energy.sort_values('datetime').reset_index(drop=True)
+
+    # Build cumulative Loc shutdown list
+    active_locs = []
+    loc_states = []
+
+    for _, row in df_tech_energy.iterrows():
+        loc = row['Loc']
+        action = str(row['Shut/Fix']).lower()
+
+        if row['Shutdown'] == True:
+            if action == 'shut':
+                if pd.notna(loc) and loc not in active_locs:
+                    active_locs.append(loc)
+            elif action == 'fix':
+                if loc in active_locs:
+                    active_locs.remove(loc)
+
+        loc_states.append(active_locs.copy())
+
+    df_tech_energy['Loc'] = loc_states
+    
+    # Keep last event for each hour
+    df_tech_energy = df_tech_energy.drop_duplicates(subset='datetime', keep='last')
+    df_tech_energy = df_tech_energy.drop(columns='Date')
+    
+    return df_tech_energy
+
+
+def merge_timeseries(
+    df_tech_energy:pd.DataFrame,
+    timeseries_p:pd.DataFrame,
+)-> pd.DataFrame:
+    """Merge the power timeseries with the dataframe of corrective energy losses calculated from the log of events."""
+    
+    df_tech_energy = counter_Loc(df_tech_energy)
+
+    df_merged = timeseries_p.merge(
+        df_tech_energy.drop(columns=COLS_TO_EXCLUDE),
+        on='datetime',
+        how='left'
+    )
+    
+    # Adapt the df filling missing values with the last available value and reset the index
+    df_merged[COLS_TO_FILL] = df_merged[COLS_TO_FILL].ffill()
+    df_merged = df_merged.sort_values("datetime")
+    df_merged.reset_index(drop=True, inplace=True)
+    
+    return df_merged
 
 
 def manage_energy_calculation(
-            df_tech: pd.DataFrame,
-            series_power: pd.Series,
-            STATISTIC_ENERGY: bool,
-            metocean_timeseries: pd.DataFrame,
-            tech1: str
-    ):
-
+        df_tech: pd.DataFrame,
+        series_power: pd.Series,
+        STATISTIC_ENERGY: bool,
+        metocean_timeseries: pd.DataFrame,
+        tech1: str
+    ) -> pd.DataFrame:
+    
+    df_tech.sort_values(by='Date', inplace=True)
+    df_tech.reset_index(drop=True, inplace=True)
+    energy_list = merge_timeseries(df_tech, metocean_timeseries)
+    
+    # Calculate already timeseries_energy_calculationy losses, not Power losses
     if STATISTIC_ENERGY:
-        df_tech['Power_loss_kW'] = ((100 - df_tech['Perc_availability']) * df_tech['Date'].dt.month.map(series_power) / 100)
+        energy_list['Power_loss_kW'] = ((100 - energy_list['Perc_availability']) * energy_list['datetime'].dt.month.map(series_power) / 100)
     else:
-        df_tech.sort_values(by='Date', inplace=True)
-        df_tech.reset_index(drop=True, inplace=True)
-        energy_list = timeseries_energy_calculation(df_tech, metocean_timeseries, tech1)
-        # It actually calculates already energtimeseries_energy_calculationy loss losses, not Power losses
-        df_tech['Power_loss_kW'] = energy_list * (100-df_tech['Perc_availability'])/100
-
-        # Sort and reset index
-        df_tech.sort_values(by='Date', inplace=True)
-        df_tech.reset_index(drop=True, inplace=True)
-
-    return df_tech
+        energy_list['Power_loss_kW'] = ((100-energy_list['Perc_availability'])/100)*energy_list[f'p_{tech1}']
+    
+    return energy_list
 
 
 def corrective_layout(
@@ -75,7 +110,7 @@ def corrective_layout(
     max_failure_module: int=None,
     metocean_timeseries: pd.DataFrame = pd.DataFrame(),
     STATISTIC_ENERGY = False
-)-> pd.DataFrame:
+)-> (dict, dict):
 
     """Based on the log of events it picks the locations at which the operation is being performed.
     When the operation starts -> shutdown(Y/N)
@@ -122,14 +157,9 @@ def corrective_layout(
         ValueError: if "n_device_pv" defined and "power_pv" not defined.
 
     Returns:
-        dict{
-            pd.DataFrame: dataframe with all the failure and operationsevents,
-                percentage farm available and power for WTG farm.
-            pd.DataFrame: dataframe with all the failure and operationsevents,
-                percentage farm available and power for WEC farm.
-            pd.DataFrame: dataframe with all the failure and operationsevents,
-                percentage farm available and power for PV farm.
-        }
+        tuple: A tuple containing two dictionaries:
+            - First dictionary contains the corrective energy loss events for each technology merged in a timeseries.
+            - Second dictionary contains the failure and operation events for each technology.d
     """
 
     for dev_tech, G_tech, attr in zip(
@@ -143,6 +173,7 @@ def corrective_layout(
 
 
     df_wind, df_wave, df_pv = pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+    df_wind_before, df_wave_before = pd.DataFrame(), pd.DataFrame()
 
     # Transform power dict in series (faster calculations)
     series_power_wind = pd.Series(dict_power_wind)
@@ -155,7 +186,7 @@ def corrective_layout(
     if n_device_wtg is not None:
         tech1 = 'wind'
         prefix_list = ['ofw', 'oce']
-        df_wind = return_percentage(
+        df_wind_before = return_percentage(
             log_events=log_events,
             prefix_list=prefix_list,
             operations_corrective_stat=operations_corrective_stat,
@@ -174,7 +205,7 @@ def corrective_layout(
             raise ValueError(_e)
 
         df_wind = manage_energy_calculation(
-            df_tech = df_wind,
+            df_tech = df_wind_before,
             series_power = series_power_wind,
             STATISTIC_ENERGY = STATISTIC_ENERGY,
             metocean_timeseries = metocean_timeseries,
@@ -184,7 +215,7 @@ def corrective_layout(
     if n_device_wec is not None:
         tech1 = 'wave'
         prefix_list = ['owc', 'oce']
-        df_wave = return_percentage(
+        df_wave_before = return_percentage(
             log_events=log_events,
             prefix_list=prefix_list,
             operations_corrective_stat=operations_corrective_stat,
@@ -203,7 +234,7 @@ def corrective_layout(
             raise ValueError(_e)
 
         df_wave = manage_energy_calculation(
-            df_tech = df_wave,
+            df_tech = df_wave_before,
             series_power = series_power_wave,
             STATISTIC_ENERGY = STATISTIC_ENERGY,
             metocean_timeseries = metocean_timeseries,
@@ -257,4 +288,4 @@ def corrective_layout(
         df_pv.sort_values(by='Date', inplace=True)
         df_pv.reset_index(drop=True, inplace=True)
 
-    return {'wind': df_wind, 'wave': df_wave, 'pv': df_pv}
+    return {'wind': df_wind, 'wave': df_wave, 'pv': df_pv}, {'wind': df_wind_before, 'wave': df_wave_before, 'pv': df_pv}

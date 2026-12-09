@@ -6,7 +6,7 @@ from itertools import repeat
 
 from oriom.common.constants import LIST_MONTHS, DICT_DAYS
 from oriom.utils import aux_functions
-from oriom.core.functions.layout_power.corrective_energy import corrective_layout
+from oriom.core.functions.layout_power.corrective_energy import corrective_layout, merge_timeseries
 from oriom.core.functions.layout_power.preventive_energy import preventive_energy
 
 
@@ -17,7 +17,7 @@ def recicle_file(inputs, r, tech_devices):
     """
 
     
-    op_types = ['corrective', 'preventive']
+    op_types = ['timeseries_corrective', 'corrective', 'preventive']
     data = {op: {} for op in op_types}
     paths = {}
     need_recompute = False
@@ -46,7 +46,6 @@ def recicle_file(inputs, r, tech_devices):
             tech_files_exist = all(os.path.exists(paths[tech][op]) for op in op_types)
             # recicle
             if tech_files_exist:
-                for op_type in op_types:
                     df = pd.read_csv(paths[tech][op_type])
                     if not df.empty:
                         aux_functions.convert_stringtime(df, 'Date')
@@ -141,10 +140,11 @@ def get_energy_data(df, year, month=None, mode='preventive'):
     Manage annual and monthly case.
     """
     try:
-        data = df[df['Date'].dt.year == year]
+        date_col = 'Date' if 'Date' in df.columns else 'datetime'
+        data = df[df[date_col].dt.year == year]
         if month is not None:
-            data = data[data['Date'].dt.month == month]
-        list_months = data['Date'].dt.month if not data.empty else []
+            data = data[data[date_col].dt.month == month]
+        list_months = data[date_col].dt.month if not data.empty else []
 
         if mode == 'preventive':
             loss = data['En_loss_kWh'].sum()
@@ -272,7 +272,7 @@ def energy_availability(
 
         # For Corrective operations
         if df_corrective.empty is False:
-            df_corrective['hour_diff_next'] = (df_corrective['Date'].shift(-1) - df_corrective['Date']).dt.total_seconds()/3600
+            df_corrective['hour_diff_next'] = (df_corrective['datetime'].shift(-1) - df_corrective['datetime']).dt.total_seconds()/3600
             df_corrective.loc[0,'hour_diff_next'] = 0.0
             if tech != 'PV':
                 if ENERGY_STATISTICAL_CALCULATION:
@@ -486,7 +486,7 @@ def energy_availability(
     energy_data, need_recompute = recicle_file(inputs, r, tech_devices)
 
     if need_recompute:
-        energy_data['corrective'] = corrective_layout(
+        energy_data['timeseries_corrective'], energy_data['corrective'] = corrective_layout(
             log_events = log_events,
             start_year = start_year,
             start_month = start_month,
@@ -540,7 +540,7 @@ def energy_availability(
 
     availability_wind_m, availability_wind_y = create_monthly_yearly_availability(
         energy_data['preventive']['wind'], 
-        energy_data['corrective']['wind'],
+        energy_data['timeseries_corrective']['wind'],
         dict_power_wind,
         n_device_wtg,
         'wind',
@@ -549,7 +549,7 @@ def energy_availability(
     )
     availability_wave_m, availability_wave_y = create_monthly_yearly_availability(
         energy_data['preventive']['wave'],
-        energy_data['corrective']['wave'],
+        energy_data['timeseries_corrective']['wave'],
         dict_power_wave, 
         n_device_wec,
         'wave',
@@ -558,7 +558,7 @@ def energy_availability(
     )
     availability_pv_m, availability_pv_y = create_monthly_yearly_availability(
         energy_data['preventive']['pv'],
-        energy_data['corrective']['pv'],
+        energy_data['timeseries_corrective']['pv'],
         dict_power_pv,
         n_device_pv,
         'PV',

@@ -104,3 +104,8 @@ def legend_builder(has_percentiles: bool = False):
         handles.append(Line2D([0], [0], color='darkred', marker='D', linestyle='None', markersize=6, label='P50'))
         handles.append(Line2D([0], [0], color='black', linewidth=1.2, marker='_', markersize=8, label='P10–P90' ))
     return handles
+
+
+COLS_TO_EXCLUDE = ['Event', 'id', 'Comments', 'Name', 'Shutdown', 'Shut/Fix']
+
+COLS_TO_FILL = ['Loc', 'Perc_availability']

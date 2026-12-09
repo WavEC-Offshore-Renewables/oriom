@@ -346,7 +346,7 @@ def results_block(
     if Config.ST:
         create_ST_figures(
             log_events_merged = log_events_merged,
-            wind_corrective_energy = pd.DataFrame() if not Config.ENERGY_AVAILABILITY_CALCULATION else energy_data['corrective']['wind'],
+            wind_corrective_energy = pd.DataFrame() if not Config.ENERGY_AVAILABILITY_CALCULATION else energy_data['timeseries_corrective']['wind'],
             timeseries_power = metocean_timeseries,
             vessel_types = {v.id: v.type for v in vessels},
             energy_price = inputs.cost.electricity_price_dict['wt'],
