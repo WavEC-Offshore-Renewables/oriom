@@ -724,9 +724,9 @@ if __name__ == "__main__":
 
     lw = Layout_Wind()
     G = lw.layout_wind(
-        n_layout=5,
-        n_turbines=2,
-        n_strings=2,
+        n_layout=1,
+        n_turbines=99,
+        n_strings=11,
         n_substations=1,
         n_exports=1,
         n_string_to_connector = 1,
@@ -735,8 +735,19 @@ if __name__ == "__main__":
         show_plot=True
     )
 
-    for u,v,attr in G.edges(data=True):
-        print(u,v,attr)
+    print("source\ttarget\tname\tlevel\tvisible\tp_limit")
+
+    for u, v, attr in G.edges(data=True):
+        print(
+            f"{u}\t{v}\t{attr.get('name')}\t{attr.get('level')}\t"
+            f"{attr.get('visible')}\t{attr.get('p_limit')}"
+        )
         
-    for u,v in G.nodes(data=True):
-            print(u,v)
+    print("id\tname\tx\ty\tlevel\tpower")
+
+    for u, attr in G.nodes(data=True):
+        coords = attr.get('coords', (None, None))
+        print(
+            f"{u}\t{attr.get('name')}\t{coords[0]}\t{coords[1]}\t"
+            f"{attr.get('level')}\t{attr.get('power')}"
+        )

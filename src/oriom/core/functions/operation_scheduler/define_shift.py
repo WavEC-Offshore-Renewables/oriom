@@ -61,7 +61,7 @@ def merge_shift_deferred(
 
     ## if rov are needed than the vessel must be there present, if is a special vessel the vessel must be present
     ## Only consecutive operations can be conducted
-    if rov is True or 'ctv' not in vessel_type or transit_between_devices >= duration_inspection:       # IMPORTANT NOTE, modify here the type name, need to come from inputs
+    if rov is True or ('ctv' not in vessel_type and 'sov' not in vessel_type) or transit_between_devices >= duration_inspection:       # IMPORTANT NOTE, modify here the type name, need to come from inputs
         # Calculate how many device can be done consecutively in the same shift
         hours, n_device_shift = operation_consecutive(
             duration_shift = duration_shift,
