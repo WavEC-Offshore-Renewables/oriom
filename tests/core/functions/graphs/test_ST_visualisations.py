@@ -779,11 +779,11 @@ class TestFinalStatGraphST(FigureTestCase):
     def setUp(self):
         self.metocean = make_st_statistical_metocean()
         # Insertion order 10, 1, 5 -> sorted run keys 1, 5, 10.
-        self.direct_costs = {10: 250_000, 1: 500_000, 5: 100_000}
-        self.energy_losses = {5: 0.08, 10: 0.09, 1: 0.05}
-        self.expected_direct = [500_000, 100_000, 250_000]
-        self.expected_energy_eur = [50_000, 80_000, 90_000]
-        self.expected_total = [550_000, 180_000, 340_000]
+        self.direct_costs = {10: 250, 1: 500, 5: 100}
+        self.energy_losses = {5: 80, 10: 90, 1: 50}
+        self.expected_direct = [500, 100, 250]
+        self.expected_energy_eur = [50, 80, 90]
+        self.expected_total = [550, 180, 340]
 
     def _call(self, *, failure_ranges=None, failure_not_corrected_idx=0, save_dir=None):
         return self.graph_module.final_stat_graph_ST(
@@ -839,7 +839,7 @@ class TestFinalStatGraphST(FigureTestCase):
                 [label.get_text() for label in ax.get_legend().get_texts()],
                 ["Direct costs", "Energy losses"],
             )
-            self.assertEqual([text.get_text() for text in ax.texts], ["€180,000"])
+            self.assertEqual([text.get_text() for text in ax.texts], ["€180"])
             self.assertAlmostEqual(
                 mdates.date2num(ax.texts[0].get_position()[0]),
                 mdates.date2num(self.metocean.index[1]),
@@ -921,7 +921,7 @@ class TestFinalStatGraphST(FigureTestCase):
             self.assertEqual(ax.patches[-1].get_hatch(), "///")
             self.assertEqual(
                 [text.get_text() for text in ax.texts],
-                ["€180,000", "device A\ndevice B", "Failure not corrected"],
+                ["€180", "device A\ndevice B", "Failure not corrected"],
             )
             self.assertIs(ax.texts[1].get_transform(), ax.get_xaxis_transform())
             self.assertIs(ax.texts[2].get_transform(), ax.get_xaxis_transform())
@@ -934,7 +934,7 @@ class TestFinalStatGraphST(FigureTestCase):
             self.assertEqual(len(ax.patches), 11)
             self.assertEqual(
                 [text.get_text() for text in ax.texts],
-                ["€180,000", "A", "B", "Failure not corrected"],
+                ["€180", "A", "B", "Failure not corrected"],
             )
 
     def test_bar_width_tracks_metocean_resolution(self):
@@ -965,7 +965,7 @@ class TestPlotEnergyLossesST(FigureTestCase):
     def setUp(self):
         self.metocean = make_st_statistical_metocean()
         self.losses = {10: 2500.0, 1: 1200.0, 5: 500.0}
-        self.expected_losses = [1200.0, 500.0, 2500.0]
+        self.expected_losses = [1.2, 0.5, 2.5]
 
     def _call(self, *, failure_ranges=None, failure_not_corrected_idx=0, save_dir=None):
         return self.graph_module.plot_energy_losses_ST(
@@ -976,7 +976,7 @@ class TestPlotEnergyLossesST(FigureTestCase):
             save_dir=save_dir,
         )
 
-    def test_line_is_sorted_by_run_key_and_uses_kwh_values(self):
+    def test_line_is_sorted_by_run_key_and_uses_mwh_values(self):
         with patch.object(self.graph_module.plt, "close") as mocked_close:
             self.assertIsNone(self._call())
             ax = plt.gcf().axes[0]
@@ -996,18 +996,18 @@ class TestPlotEnergyLossesST(FigureTestCase):
             marker = ax.collections[0].get_offsets()
             self.assertEqual(len(marker), 1)
             self.assertAlmostEqual(float(marker[0, 0]), mdates.date2num(self.metocean.index[1]))
-            self.assertAlmostEqual(float(marker[0, 1]), 500.0)
-            self.assertEqual(ax.get_ylabel(), "Total energy losses (kWh)")
+            self.assertAlmostEqual(float(marker[0, 1]), 0.5)
+            self.assertEqual(ax.get_ylabel(), "Total energy losses (MWh)")
             self.assertEqual(ax.get_xlabel(), "Work start date")
 
-    def test_annotations_show_only_selected_minimum_in_kwh(self):
+    def test_annotations_show_only_selected_minimum_in_mwh(self):
         """Only one annotation is produced in the updated function."""
         with patch.object(self.graph_module.plt, "close"):
             self._call()
             ax = plt.gcf().axes[0]
-            self.assertEqual([t.get_text() for t in ax.texts], ["500 kWh"])
+            self.assertEqual([t.get_text() for t in ax.texts], ["0.5 MWh"])
             self.assertAlmostEqual(mdates.date2num(ax.texts[0].xy[0]), mdates.date2num(self.metocean.index[1]))
-            self.assertEqual(ax.texts[0].xy[1], 500.0)
+            self.assertEqual(ax.texts[0].xy[1], 0.5)
 
     def test_xticks_use_every_twelfth_metocean_timestamp(self):
         losses = dict(reversed([(i, float(i + 1)) for i in range(25)]))
@@ -1015,7 +1015,7 @@ class TestPlotEnergyLossesST(FigureTestCase):
             self.graph_module.plot_energy_losses_ST([], 0, losses, self.metocean)
             ax = plt.gcf().axes[0]
             np.testing.assert_allclose(
-                ax.get_xticks(), mdates.date2num(self.metocean.index[[0, 12, 24]]),
+                ax.get_xticks(), mdates.date2num(self.metocean.index[[0, 6, 12, 18, 24]]),
             )
             self.assertEqual(ax.xaxis.get_major_formatter().fmt, "%d/%m %H:%M")
 
@@ -1037,8 +1037,8 @@ class TestPlotEnergyLossesST(FigureTestCase):
             self.graph_module.plot_energy_losses_ST([], 0, losses, self.metocean)
             ax = plt.gcf().axes[0]
             marker = ax.collections[0].get_offsets()[0]
-            self.assertAlmostEqual(float(marker[0]), mdates.date2num(self.metocean.index[0]))
-            self.assertAlmostEqual(float(marker[1]), 500.0)
+            self.assertAlmostEqual(float(marker[0]), mdates.date2num(self.metocean.index[1]))
+            self.assertAlmostEqual(float(marker[1]), 0.5)
 
     def test_does_not_mutate_losses_or_metocean(self):
         original_losses = self.losses.copy()
@@ -1067,20 +1067,20 @@ class TestPlotEnergyLossesST(FigureTestCase):
             ax = plt.gcf().axes[0]
             minimum = ax.collections[0].get_offsets()[0]
             self.assertAlmostEqual(float(minimum[0]), mdates.date2num(self.metocean.index[1]))
-            self.assertAlmostEqual(float(minimum[1]), 800.0)
-            self.assertEqual(ax.texts[0].get_text(), "800 kWh")
+            self.assertAlmostEqual(float(minimum[1]), 0.8)
+            self.assertEqual(ax.texts[0].get_text(), "0.8 MWh")
 
     def test_zero_cutoff_uses_all_runs(self):
         with patch.object(self.graph_module.plt, "close"):
             self._call(failure_not_corrected_idx=0)
             ax = plt.gcf().axes[0]
-            self.assertEqual(ax.texts[0].get_text(), "500 kWh")
+            self.assertEqual(ax.texts[0].get_text(), "0.5 MWh")
 
     def test_cutoff_beyond_last_run_uses_all_runs(self):
         with patch.object(self.graph_module.plt, "close"):
             self._call(failure_not_corrected_idx=25)
             ax = plt.gcf().axes[0]
-            self.assertEqual(ax.texts[0].get_text(), "500 kWh")
+            self.assertEqual(ax.texts[0].get_text(), "0.5 MWh")
 
     def test_failure_ranges_create_hatched_spans_and_descriptions(self):
         with patch.object(self.graph_module.plt, "close"):
@@ -1090,7 +1090,7 @@ class TestPlotEnergyLossesST(FigureTestCase):
             self.assertEqual(ax.patches[1].get_hatch(), "///")
             self.assertEqual(
                 [t.get_text() for t in ax.texts],
-                ["500 kWh", "broken cable\nbad weather", "Failure not corrected"],
+                ["0.5 MWh", "broken cable\nbad weather", "Failure not corrected"],
             )
             self.assertIs(ax.texts[1].get_transform(), ax.get_xaxis_transform())
             self.assertIs(ax.texts[2].get_transform(), ax.get_xaxis_transform())
@@ -1102,7 +1102,7 @@ class TestPlotEnergyLossesST(FigureTestCase):
             self.assertEqual(len(ax.patches), 4)
             self.assertEqual(
                 [t.get_text() for t in ax.texts],
-                ["500 kWh", "A", "B", "Failure not corrected"],
+                ["0.5 MWh", "A", "B", "Failure not corrected"],
             )
 
     def test_one_run_works_for_line_plot(self):
@@ -1111,8 +1111,8 @@ class TestPlotEnergyLossesST(FigureTestCase):
                 [], 0, {0: 77.5}, self.metocean
             )
             ax = plt.gcf().axes[0]
-            self.assertEqual(ax.texts[0].get_text(), "78 kWh")
-            np.testing.assert_allclose(ax.lines[0].get_ydata(), [77.5])
+            self.assertEqual(ax.texts[0].get_text(), "0.1 MWh")
+            np.testing.assert_allclose(ax.lines[0].get_ydata(), [0.0775])
 
     def test_invalid_failure_range_index_raises(self):
         with self.assertRaises(IndexError):
