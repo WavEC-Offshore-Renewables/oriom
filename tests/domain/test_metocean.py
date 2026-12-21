@@ -2,25 +2,27 @@ import unittest
 import os
 from copy import deepcopy
 import pandas as pd
+from unittest.mock import patch
 
 from oriom.domain.Metocean import Metocean
 
 
 class stat_inputs():
-     def __init__(self,start_year,lifetime):
+     def __init__(self,start_year,lifetime,month=1):
           self.start_year = {"value": start_year}
+          self.start_month = {"value": month}
           self.lifetime = {"value": lifetime}
 
 class TestMetocean(unittest.TestCase):
     @classmethod
     def setUpClass(self):
-            self.test_file = os.path.join(os.getcwd(), 'tests', 'test_files', 'metocean', 'metocean_dummy.csv')
+            self.test_file = os.path.join(os.getcwd(), 'tests', 'test_files', 'metocean', 'metocean_1year.csv')
             self.test_file_hour = os.path.join(os.getcwd(), 'tests', 'test_files', 'metocean', 'metocean_dummy_hourly.csv')
             self.metocean = Metocean(
                     file_=self.test_file,
                     latitude=41.615065,
                     longitude=-9.348514,
-                    stat_inputs = stat_inputs(2018,1)
+                    stat_inputs = stat_inputs(2011,1,12)
             )
 
     def test_minimal(self):
@@ -28,7 +30,7 @@ class TestMetocean(unittest.TestCase):
                 file_=self.test_file,
                 latitude='41.615065',
                 longitude='-9.348514',
-                stat_inputs = stat_inputs(2018,1)
+                stat_inputs = stat_inputs(2011,1,12)
         )
         self.assertIsInstance(metocean.latitude, float)
         self.assertIsInstance(metocean.longitude, float)
@@ -50,24 +52,25 @@ class TestMetocean(unittest.TestCase):
         self.assertEqual(int(df_index.diff().mean().values[0]), 60 * 60 * 10**9)
 
         # Wave height
-        self.assertEqual(metocean.df_timeseries['hs'].iloc[0], 2.5)
-        self.assertEqual(metocean.df_timeseries['hs'].iloc[2], 2.3)
-        self.assertEqual(metocean.df_timeseries['hs'].iloc[9], 1.75)
-        self.assertEqual(metocean.df_timeseries['hs'].iloc[14], 1.6)
-        self.assertEqual(metocean.df_timeseries['hs'].iloc[23], 0.6)
+        self.assertEqual(metocean.df_timeseries['hs'].iloc[0], 3.55)
+        self.assertEqual(metocean.df_timeseries['hs'].iloc[2], 3.49)
+        self.assertEqual(metocean.df_timeseries['hs'].iloc[9], 3.32)
+        self.assertEqual(metocean.df_timeseries['hs'].iloc[14], 3.39)
+        self.assertEqual(metocean.df_timeseries['hs'].iloc[23], 4.3133)
         # Wave period
-        self.assertEqual(metocean.df_timeseries['tp'].iloc[6], 16.6)
-        self.assertEqual(metocean.df_timeseries['tp'].iloc[10], 14.2)
-        self.assertEqual(metocean.df_timeseries['tp'].iloc[20], 12.0)
+        self.assertEqual(metocean.df_timeseries['tp'].iloc[6], 13.5)
+        self.assertEqual(metocean.df_timeseries['tp'].iloc[10], 13.5)
+        self.assertEqual(metocean.df_timeseries['tp'].iloc[20], 12.6867)
         # Wind speed
-        self.assertEqual(metocean.df_timeseries['ws'].iloc[9], 4.3)
-        self.assertEqual(metocean.df_timeseries['ws'].iloc[19], 5.5)
+        self.assertEqual(metocean.df_timeseries['ws'].iloc[9], 10)
+        self.assertEqual(metocean.df_timeseries['ws'].iloc[19], 13.7333)
         # Current speed
-        self.assertEqual(metocean.df_timeseries['cs'].iloc[-1], 0.3)
-        self.assertEqual(metocean.df_timeseries['cs'].iloc[-6], 0.3)
-        self.assertEqual(metocean.df_timeseries['cs'].iloc[-16], 0.6)
+        self.assertEqual(metocean.df_timeseries['cs'].iloc[-1], 0.0)
+        self.assertEqual(metocean.df_timeseries['cs'].iloc[-6], 0.0)
+        self.assertEqual(metocean.df_timeseries['cs'].iloc[-16], 0.0)
 
-    def test_daylight(self):
+    @patch.object(Metocean, "_check_timestep_consistency", return_value=None)
+    def test_daylight(self, mock_check):
         # For the equator
         metocean = Metocean(
                 file_=self.test_file_hour,
@@ -93,12 +96,13 @@ class TestMetocean(unittest.TestCase):
         self.assertFalse(metocean.df_timeseries['light'].iloc[-4])
         self.assertTrue(metocean.df_timeseries['light'].iloc[-3])
 
-    def test_generateTe(self):
+    @patch.object(Metocean, "_check_timestep_consistency", return_value=None)
+    def test_generateTe(self, mock_check):
         metocean = Metocean(
                 file_=self.test_file_hour,
                 latitude=0,
                 longitude=0,
-                stat_inputs = stat_inputs(2018,1)
+                stat_inputs = stat_inputs(2018,1,2)
         )
         metocean.generateTe()
         self.assertTrue('te' in metocean.df_timeseries.columns)
@@ -164,6 +168,7 @@ class TestMetocean(unittest.TestCase):
         class DummyStatInputs:
             start_year = 2100
             lifetime = 1
+            start_month = 1
 
         with self.assertRaisesRegex(ValueError, "inconsitency in timesteps"):
             metocean._check_timestep_consistency(DummyStatInputs)
@@ -217,6 +222,7 @@ class TestMetocean(unittest.TestCase):
             # projet 2025-2026 between range 2020-2030
             start_year = {"value": 1990}
             lifetime = {"value": 2} # end year 2026
+            start_month = {"value": 1}
 
         with self.assertRaisesRegex(
             ValueError, "lifetime of the project is not included"

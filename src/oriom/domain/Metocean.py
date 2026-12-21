@@ -175,13 +175,38 @@ class Metocean():
             raise ValueError('Metocean timestep is lower than 1 hour')
 
         start_year = stat_inputs.start_year["value"]
-        end_year = start_year + stat_inputs.lifetime["value"] - 1
-        if not (df_timeseries["datetime"].dt.year.iloc[0] <= start_year and df_timeseries["datetime"].dt.year.iloc[-1] >= end_year):
-            e_ = f'start project: {start_year}, end project: {end_year}\n'
-            e_ += f'start timeseries: {df_timeseries["datetime"].dt.year.iloc[0]}, end timeseries: {df_timeseries["datetime"].dt.year.iloc[-1]}'
-            logging.error(f'Metocean: the lifetime of the project is not included in timeseries timestep\n{e_}')
-            raise ValueError(f'Metocean the lifetime of the project is not included in timeseries timestep\n{e_}')
+        start_month = stat_inputs.start_month["value"]
 
+        end_date = pd.Timestamp(
+            year=start_year + stat_inputs.lifetime["value"],
+            month=start_month,
+            day=1,
+        ) - pd.Timedelta(hours=1)
+        
+
+        start_date = pd.Timestamp(year=start_year, month=start_month, day=1)
+
+        # Timeseries boundaries
+        ts_start = df_timeseries["datetime"].min()
+        ts_end = df_timeseries["datetime"].max()
+
+        # Check project lifetime coverage
+        if ts_start > start_date or ts_end < end_date:
+            e_ = (
+                f"Start project: {start_date}\nEnd project: {end_date}\n"
+                f"Start timeseries: {ts_start}\nEnd timeseries: {ts_end}"
+            )
+            error_text = "Metocean: the lifetime of the project is not included in timeseries timestep"
+            logging.error(f"{error_text}\n{e_}")
+            raise ValueError(f"{error_text}\n{e_}")
+
+        # Keep only the project lifetime
+        self.df_timeseries = df_timeseries.loc[
+            (df_timeseries["datetime"] >= start_date)
+            & (df_timeseries["datetime"] <= end_date)
+        ]
+        
+        
     def interpolate(self, out_dir: str=None):
         """Interpolates :attr:`df_timeseries` data and returns a
         :attr:`df_timeseries` with a timestep of 1 hour.
@@ -217,11 +242,18 @@ class Metocean():
             return
 
         df_timeseries_hour = deepcopy(self.df_timeseries)
-        df_timeseries_hour = df_timeseries_hour.resample('1H').interpolate(
-                method='linear',
-                limit_direction='forward',
-                axis=0
-        )
+        try:
+            df_timeseries_hour = df_timeseries_hour.set_index("datetime").resample('1h').interpolate(
+                    method='linear',
+                    limit_direction='forward',
+                    axis=0
+            )
+        except KeyError:
+            df_timeseries_hour = df_timeseries_hour.resample('1h').interpolate(
+                    method='linear',
+                    limit_direction='forward',
+                    axis=0
+            )
         df_timeseries_hour = df_timeseries_hour.round(4)
 
         self.df_timeseries = df_timeseries_hour
