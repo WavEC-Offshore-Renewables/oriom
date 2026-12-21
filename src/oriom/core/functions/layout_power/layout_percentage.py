@@ -278,7 +278,7 @@ def return_percentage(
             elif shut_fix == 'fix':
                 if op_add_tow.get(r_id, {}).get('string', False):
                     locs.append(choose_spec_loc_string(G,loc))
-                for loc_ in locs:
+                for loc_ in reversed(locs):
                     G, power_farm = fix(
                         loc_,
                         G,

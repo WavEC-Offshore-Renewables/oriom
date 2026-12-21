@@ -508,7 +508,8 @@ def energy_availability(
             n_modules_per_strings = n_modules_per_strings,
             max_failure_module = max_failure_module,
             metocean_timeseries = metocean_timeseries,
-            STATISTIC_ENERGY = ENERGY_STATISTICAL_CALCULATION
+            STATISTIC_ENERGY = ENERGY_STATISTICAL_CALCULATION,
+            ST = getattr(inputs.tseries, "ST_O_M", False)
         )
 
         energy_data['preventive']  = preventive_energy(

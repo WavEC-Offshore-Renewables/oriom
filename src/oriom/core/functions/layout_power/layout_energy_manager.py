@@ -207,10 +207,10 @@ def fix(
     levels_component_no_power: set,
     tech: str,
     names_tech: str,
-    n_pv_per_string: int = None,
-    event: str = '',
-    op_add_tow: dict = {},
-    op_corr_tow: dict = {},
+    n_pv_per_string: int,
+    event: str,
+    op_add_tow: dict,
+    op_corr_tow: dict,
     r = pd.Series(),
     recommissioning = False
 ):
@@ -269,7 +269,7 @@ def fix(
                     if event != 'tow':
                         # Check if this op had a recommission open or 
                         if (
-                            not op_add_tow.get("recom", False)
+                            loc not in op_add_tow.get("recom", {}).values()
                             and op_add_tow.get(r.get('id'), {}).get('type', 'TTS') != 'TTP'
                         ):
                             G.nodes[loc]['power'] = 1
@@ -281,15 +281,15 @@ def fix(
                         if getattr(op_tow_, 'recommissioning_time', 0) > 0:
                             op_add_tow.setdefault("recom", {})[r['failure_id']] = loc
 
-            tow_shutdown = (
-                (
-                    getattr(G, 'graph', {}).get('tow_string_shutdown', False) and # Electrical discontinuity reconnection
-                    event == 'tow' # TTP or TTS
-                ) or 
-                getattr(op_tow_, 'addition_op_tow', False) if op_tow_ else False or # Switch off string for aditional opertion or TTP op
-                (
-                    getattr(G, 'graph', {}).get('tow_string_shutdown', False) and # Electrical discontinuity reconnection
-                    op_add_tow.get(r.get('id'), {}).get('type', 'TTS') == 'TTS' # Additional operation TTS
+            tow_shutdown = (( 
+                # Electrical discontinuity reconnection for tow with no add op
+                    getattr(G, 'graph', {}).get('tow_string_shutdown', False)
+                    and event == 'tow' and not op_add
+                )
+                # Additional operation TTS and Electrical discontinuity reconnection
+                or (
+                    getattr(G, 'graph', {}).get('tow_string_shutdown', False)
+                    and op_add_tow.get(r.get('id'), {}).get('type', '') == 'TTS'
                 )
             )
             
@@ -297,13 +297,14 @@ def fix(
             if (
                 livello in levels_component_no_power or # if the component is not power defined (hub/connector/other)
                 op_add_tow.get(r.get('id'), {}).get('string', False) or # Additional operation string disconnection
-                tow_shutdown # TOW no continuity and no electrc disconnection
+                tow_shutdown # TOW no continuity and electrc disconnection
             ):
                 # If a TTP and operation add is present, do not reconnect yet the device
                 if event == 'tow' and op_add:
                     op_add_tow.setdefault("tow", {})[r['failure_id']] = loc
                 else:
-                    if getattr(op_tow_, 'recommissioning_time', 0) == 0 and 'recom' not in op_add_tow:
+                    # With recommissioning wait to restore the turbine
+                    if getattr(op_tow_, 'recommissioning_time', 0) == 0 and loc not in op_add_tow.get("recom", {}).values():
                         check_previous_fix(G = G, op_add_tow = op_add_tow, r = r)
                     manage_string_tow_operation(G = G, loc = loc, action = True)
 

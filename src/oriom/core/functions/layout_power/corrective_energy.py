@@ -45,12 +45,44 @@ def counter_Loc(df_tech_energy: pd.DataFrame) -> pd.DataFrame:
     return df_tech_energy
 
 
+def get_initial_availability(df):
+    """ 
+    Find lowest percentile before first activity, if no Activity are presents
+    Take lowest percentile of failure
+    """
+    
+    events = df['Event']
+    operation = events.isin(['operation', 'tow'])
+    failure = events.eq('failure')
+    if operation.any():
+        end = operation.to_numpy().argmax()
+    elif failure.any():
+        end = failure.to_numpy().nonzero()[0][-1] + 1
+    else:
+        end = len(df)
+        logging.error('Layout_Power: No event have been triggered for corrective operation')
+        raise ValueError('Layout_Power: No event have been triggered for corrective operation')
+
+    first_Loc = (
+        df.loc[failure & df['Shutdown'].eq(True), 'Loc']
+        .dropna()
+        .astype(int)
+        .tolist()
+    )
+
+    return df['Perc_availability'].iloc[:end].min(), first_Loc
+
+
 def merge_timeseries(
     df_tech_energy:pd.DataFrame,
     timeseries_p:pd.DataFrame,
+    ST:bool
 )-> pd.DataFrame:
     """Merge the power timeseries with the dataframe of corrective energy losses calculated from the log of events."""
-    
+    if ST:
+        # Find percentile before first activity for ST O&M
+        first_op_availability, first_Loc = get_initial_availability(df_tech_energy)
+        
     df_tech_energy = counter_Loc(df_tech_energy)
 
     df_merged = timeseries_p.merge(
@@ -61,6 +93,10 @@ def merge_timeseries(
     
     # Adapt the df filling missing values with the last available value and reset the index
     df_merged[COLS_TO_FILL] = df_merged[COLS_TO_FILL].ffill()
+    if ST:
+        # Fill percentile before first activity
+        df_merged['Perc_availability'] = (df_merged['Perc_availability'].fillna(first_op_availability).bfill())
+        df_merged['Loc'] = df_merged['Loc'].bfill()
     df_merged = df_merged.sort_values("datetime")
     df_merged.reset_index(drop=True, inplace=True)
     
@@ -72,12 +108,13 @@ def manage_energy_calculation(
         series_power: pd.Series,
         STATISTIC_ENERGY: bool,
         metocean_timeseries: pd.DataFrame,
-        tech1: str
+        tech1: str,
+        ST: bool
     ) -> pd.DataFrame:
     
     df_tech.sort_values(by='Date', inplace=True)
     df_tech.reset_index(drop=True, inplace=True)
-    energy_list = merge_timeseries(df_tech, metocean_timeseries)
+    energy_list = merge_timeseries(df_tech, metocean_timeseries, ST)
     
     # Calculate already timeseries_energy_calculationy losses, not Power losses
     if STATISTIC_ENERGY:
@@ -109,7 +146,8 @@ def corrective_layout(
     n_modules_per_strings: int=None,
     max_failure_module: int=None,
     metocean_timeseries: pd.DataFrame = pd.DataFrame(),
-    STATISTIC_ENERGY = False
+    STATISTIC_ENERGY = False,
+    ST = False
 )-> (dict, dict):
 
     """Based on the log of events it picks the locations at which the operation is being performed.
@@ -142,7 +180,8 @@ def corrective_layout(
         max_failure_module (:obj:`int`, *optional*): number of failed module allowed each string Defalut as None
         metocean_timeseries (:obj:`pd.DataFrame`, *optional*): DataFrame with metocean timeseries data and power ORE production.
         STATISTIC_ENERGY (bool): Boolean to choose if corrective operation losses are calculated with power averaged
-
+        ST (bool): Flag for ST O&M
+        
     Raises:
         ValueError: if "power_pv" is defined and "degradation_rate" not defined.
         ValueError: if the level of failure is not recognized.
@@ -209,7 +248,8 @@ def corrective_layout(
             series_power = series_power_wind,
             STATISTIC_ENERGY = STATISTIC_ENERGY,
             metocean_timeseries = metocean_timeseries,
-            tech1 = tech1
+            tech1 = tech1,
+            ST = ST
         )
 
     if n_device_wec is not None:
@@ -238,7 +278,8 @@ def corrective_layout(
             series_power = series_power_wave,
             STATISTIC_ENERGY = STATISTIC_ENERGY,
             metocean_timeseries = metocean_timeseries,
-            tech1 = tech1
+            tech1 = tech1,
+            ST = ST
         )
 
     if n_device_pv is not None:
