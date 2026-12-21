@@ -61,6 +61,7 @@ FORMATS_DATETIME = [
     "%Y-%m-%d %H:%M",
     "%Y-%m-%d %H:%M:%S",
     "%d/%m/%Y %H:%M",
+    "%d/%m/%Y %H:%M:%S",
     "%d/%m/%y %H:%M:%S",
     "%d-%m-%y %H:%M:%S",
     "%d-%m-%y %H:%M",
