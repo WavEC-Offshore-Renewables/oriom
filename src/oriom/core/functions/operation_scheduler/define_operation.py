@@ -207,7 +207,7 @@ def define_operation_values(
                 ts_max = ts_curr
 
                 ts_min = max(math.floor(time_curr - MAX_WAIT), metocean_ts)
-                act_startability = df_startability.iloc[ts_min:(ts_max+1), prev_act_idx].dropna()
+                act_startability = df_startability.iloc[ts_min:max(ts_max+1, 0), prev_act_idx].dropna()
 
                 if not act_startability.any():
                     # This activity cannot start anymore.
@@ -560,7 +560,6 @@ def define_operation_values(
         logging.info('Schedule: saved as "%s".' % out_dir)
 
     return df_op_values
-
 
 
 if __name__ == '__main__':

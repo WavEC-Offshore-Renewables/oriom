@@ -604,7 +604,69 @@ class TestCreateLogsCorrectiveFile(unittest.TestCase):
         ops = out[out["event"] == "operation"]
         self.assertEqual(len(ops), 2)
         self.assertEqual(mock_create_op.call_count, 2)
+        
+        
+    @patch(
+        "oriom.core.functions.logs_timeseries.create_logs_events_corrective.logs_timeseries_func.failure_df_to_logevent_df",
+        side_effect=failure_df_to_logevent_df_stub,
+    )
+    @patch("oriom.core.functions.logs_timeseries.create_logs_events_corrective.create_operation_site")
+    def test_failures_never_repaired_ST(self, mock_create_op, _mock_fail_to_log):
+        base = datetime(2025, 1, 1)
+        cutoff = base + timedelta(days=10)
 
+        vessel = DummyVessel("V1")
+        op = DummyOp("opM", vessel1=vessel, ts_data=DummyTS(make_oper_sched(base)))
+        op.ts_data.oper_sched = pd.DataFrame(columns=['datetime'])
+        op.ts_data.last_valid_index = None
+        stat = DummyOperStat(op)
+
+        dates_failures = pd.DataFrame(
+            [
+                {
+                    "datetime": base,
+                    "id": "F1.0",
+                    "maintenance_strategy": "immediately",
+                    "operation_triggered": op.id.lower(),
+                },
+            ]
+        )
+
+        finder = DummyFinder(
+            vessel_map={"V1": vessel},
+            failure_map={
+                "F1": DummyFailure("immediately", lead_time=0),
+            },
+        )
+
+        def _stub_create_operation_site(**kwargs):
+            cols = kwargs["CONST"]["COLS"]
+            oper_obj = kwargs["oper_"]["oper"]
+            vessel_obj = kwargs["vessel_"]["vessel"]
+            row_dates = build_single_operation_row(
+                cols=cols,
+                oper_id=oper_obj.id,
+                vessel1_id=vessel_obj.id,
+                date_failure=kwargs["failure_"]["date_failure"],
+                lead_h=0,
+            )
+            return row_dates, None
+
+        mock_create_op.side_effect = _stub_create_operation_site
+
+        out = create_logs_events_corrective.create_logs_corrective_file(
+            COLS=LOG_COLS,
+            CUTOFF_DATE=cutoff,
+            dates_failures=dates_failures,
+            operation_log_file_stats=[stat],
+            time_fail_op_immediately_original=1,
+            vessel_to_merge=[],
+            find_element_class=finder,
+            ST = True
+        )
+
+        self.assertEqual(len(out), 1)
+        
     @patch(
         "oriom.core.functions.logs_timeseries.create_logs_events_corrective.logs_timeseries_func.failure_df_to_logevent_df",
         side_effect=failure_df_to_logevent_df_stub,

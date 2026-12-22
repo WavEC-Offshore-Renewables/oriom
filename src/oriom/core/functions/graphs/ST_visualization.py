@@ -314,7 +314,7 @@ def final_stat_graph_ST(
     # Runs and values
     runs = sorted(total_costs)
     direct = np.array([total_costs[i] for i in runs])
-    energy = np.array([total_energy_losses_costs[i] * 1e6 for i in runs])
+    energy = np.array([total_energy_losses_costs[i] for i in runs])
     total = direct + energy
 
     # Datetime index
@@ -407,6 +407,8 @@ def final_stat_graph_ST(
             fontsize=7,
             fontweight='bold'
         )
+        ax.axvline(dates[start_idx], color='black', linestyle='--', linewidth=1)
+        ax.axvline(dates[end_idx], color='black', linestyle='--', linewidth=1)
         
     if failure_ranges:
         start_idx_min = min(failure_ranges, key=lambda x: x[0])[0]
@@ -440,7 +442,7 @@ def final_stat_graph_ST(
     )
 
     # Y-axis formatting
-    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'€{y / 1e3:,.0f}k'))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f'{y / 1e3:,.0f} €'))
 
     # Styling
     ax.grid(axis='y', linestyle='--', alpha=0.25, zorder=0)
@@ -468,13 +470,15 @@ def plot_energy_losses_ST(
     # Data
     runs = sorted(total_energy_losses)
     dates = metocean_df.index[:len(runs)]
-    energy_losses = np.array([total_energy_losses[i] for i in runs])
+    energy_losses = np.array([total_energy_losses[i] / 1e3 for i in runs])
 
     # Minimum
     if failure_not_corrected_idx > 0:
-        minimum_idx = int(np.argmin(energy_losses[:failure_not_corrected_idx]))
+        values = energy_losses[:failure_not_corrected_idx]
+        minimum_idx = int(np.where(values == np.min(values))[0][-1])
     else:
-        minimum_idx = int(np.argmin(energy_losses))
+        values = energy_losses
+        minimum_idx = int(np.where(energy_losses == np.min(values))[0][-1])
     minimum_value = energy_losses[minimum_idx]
 
     # Figure
@@ -506,7 +510,7 @@ def plot_energy_losses_ST(
 
     # Value annotations
     ax.annotate(
-        f'{energy_losses[minimum_idx]:,.0f} kWh',
+        f'{energy_losses[minimum_idx]:,.1f} MWh',
         (dates[minimum_idx], energy_losses[minimum_idx]),
         xytext=(0, 12),
         textcoords='offset points',
@@ -551,6 +555,8 @@ def plot_energy_losses_ST(
             fontsize=7,
             fontweight='bold'
         )
+        ax.axvline(dates[start_idx], color='black', linestyle='--', linewidth=1)
+        ax.axvline(dates[end_idx], color='black', linestyle='--', linewidth=1)
         
     if failure_ranges:
         start_idx_min = min(failure_ranges, key=lambda x: x[0])[0]
@@ -567,14 +573,14 @@ def plot_energy_losses_ST(
                 fontweight='bold'
             )
 
-    ax.set_xticks(dates[::12])
+    ax.set_xticks(dates[::6])
     ax.xaxis.set_major_formatter(mdates.DateFormatter('%d/%m %H:%M'))
     # X-axis formatting
     plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
     
     # Labels and title
     ax.set_xlabel('Work start date', fontsize=11, labelpad=12)
-    ax.set_ylabel('Total energy losses (kWh)', fontsize=11, labelpad=12)
+    ax.set_ylabel('Total energy losses (MWh)', fontsize=11, labelpad=12)
 
     ax.set_title(
         'Total Energy Losses vs. Work Start Date',

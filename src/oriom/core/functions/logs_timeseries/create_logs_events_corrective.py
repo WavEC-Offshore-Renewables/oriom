@@ -95,6 +95,13 @@ def create_logs_corrective_file(
     # creations of failures line for log events
     log_events = logs_timeseries_func.failure_df_to_logevent_df(dates_failures = dates_failures, cols = COLS)
 
+    # Check if short term there are any valid index, otherwise return log_events
+    if ST and all(
+        safe_getattr(oper_stat.op_class,["ts_data", "last_valid_index"]) is None
+        for oper_stat in operation_log_file_stats
+    ):
+        return log_events
+    
     # Consider only repairable failures and no consider last month of operation
     dates_failures = dates_failures[dates_failures['maintenance_strategy'] != 'never repair']
     dates_failures = dates_failures[dates_failures['datetime'] < CUTOFF_DATE]

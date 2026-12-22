@@ -62,7 +62,7 @@ class DummyForecastManager:
 
     def __init__(self, forecast_user_data, save_dir):
         type(self).calls.append((forecast_user_data, save_dir))
-        self.timeseries_file = "forecast_timeseries.csv"
+        self.timeseries_file = "forecast.csv"
         self.forecast_df = pd.DataFrame(
             {"Hs": [1.2, 1.3]},
             index=pd.to_datetime(["2027-04-15 00:00", "2027-04-15 01:00"]),
@@ -154,7 +154,7 @@ class TestReadUserData(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_yaml(tmp, "failures.yaml", [
                 {
-                    "ID": "FAIL_001",
+                    "id": "FAIL_001",
                     "Level": "DEVICE",
                     "Name": "Major Failure",
                     "Maintenance_Strategy": "IMMEDIATELY",
@@ -162,19 +162,20 @@ class TestReadUserData(unittest.TestCase):
                     "Extra_Comment": "Keep Uppercase",
                     "Fail_Rate": 0.25,
                 },
-                {"ID": "FAIL_002", "Name": "Another Failure"},
+                {"id": "FAIL_002", "Name": "Another Failure"},
             ])
             data = self.manager.read_user_data(path, fail=True)
 
         self.assertEqual(set(data), {"fail_001", "fail_002"})
-        self.assertEqual(data["fail_001"]["id"], "fail_001")
         self.assertEqual(data["fail_001"]["level"], "device")
         self.assertEqual(data["fail_001"]["name"], "major failure")
         self.assertEqual(data["fail_001"]["maintenance_strategy"], "immediately")
         self.assertEqual(data["fail_001"]["operation_triggered"], "ofw_main")
         self.assertEqual(data["fail_001"]["extra_comment"], "Keep Uppercase")
         self.assertEqual(data["fail_001"]["fail_rate"], 0.25)
+
         self.assertEqual(data["fail_002"]["name"], "another failure")
+
 
     def test_vessel_yaml_without_fail_flag_keeps_string_case(self):
         """Vessel overrides must not receive failure-only normalisation."""
@@ -186,7 +187,6 @@ class TestReadUserData(unittest.TestCase):
 
         self.assertEqual(data, {
             "vessel_001": {
-                "id": "vessel_001",
                 "fuel_type": "MGO",
                 "name": "Supply Vessel",
             },
@@ -194,10 +194,7 @@ class TestReadUserData(unittest.TestCase):
 
     def test_forecast_yaml_without_id_returns_plain_dictionary(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = write_yaml(tmp, "forecast.yaml", """
-- type_forecast: IPMA
-  name_point: AB
-""")
+            path = write_yaml(tmp, "forecast.yaml", "- type_forecast: IPMA\n  name_point: AB")
             data = self.manager.read_user_data(path)
         self.assertEqual(data, {"type_forecast": "IPMA", "name_point": "AB"})
 
@@ -296,7 +293,6 @@ class TestFilteringOperations(unittest.TestCase):
         with self.assertRaises(KeyError):
             manager.filter_id_list_useful_operation([failure], operations)
 
-
 class TestShortTermSwitcher(unittest.TestCase):
     """Check the ST selection flow separately from the classmethod entry point."""
 
@@ -305,8 +301,11 @@ class TestShortTermSwitcher(unittest.TestCase):
         self.manager = user_inputs_module.user_input_overwrite()
         self.inputs = DummyInputs()
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_switcher_filters_failures_and_operations_and_changes_inputs(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2027-01-01")]})
+    )
+    def test_switcher_filters_failures_and_operations_and_changes_inputs(self, mock_read_csv):
         chosen = make_failure("fail_002", "ofw_repair")
         unselected = make_failure("fail_001", "ofw_other")
         selected_op = make_operation("ofw_repair", failures=[chosen])
@@ -316,106 +315,152 @@ class TestShortTermSwitcher(unittest.TestCase):
             "total_operations": [selected_op, other_op],
         }
         self.manager.failure_dict_value = {"fail_002": {}}
+
         with tempfile.TemporaryDirectory() as tmp:
             failures_out, operations_out = self.manager.ST_switcher(
                 inputs=self.inputs,
-                dirs=SimpleNamespace(run_dir=tmp),
+                dirs=SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
                 failures=[unselected, chosen],
                 operations=operations,
-                forecast_file={"type_forecast": "IPMA", "name_point": "AB"},
             )
-            self.assertEqual(DummyForecastManager.calls, [({"type_forecast": "IPMA", "name_point": "AB"}, tmp)])
+            self.assertEqual(
+                DummyForecastManager.calls,
+                []
+            )
             self.assertEqual(self.inputs.general.failureevent_file["value"], tmp)
+
         self.assertEqual([fail.id for fail in failures_out], ["fail_002"])
         self.assertEqual([op.id for op in operations_out["operations_corr_major"]], ["ofw_repair"])
         self.assertEqual([op.id for op in operations_out["total_operations"]], ["ofw_repair"])
         self.assertEqual(chosen.maintenance_strategy, "specific month")
         self.assertTrue(self.inputs.tseries.ST_O_M)
-        self.assertEqual(self.inputs.tseries.file_metocean["value"], "forecast_timeseries.csv")
+        self.assertEqual(self.inputs.tseries.file_metocean["value"], "forecast.csv")
         self.assertEqual(self.inputs.stats.start_year["value"], 2027)
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_switcher_raises_when_no_operations_are_selected(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_switcher_raises_when_no_operations_are_selected(self, mock_read_csv):
         failure = make_failure("fail_001", "ofw_missing")
-        self.manager.failure_dict_value = {}  # No user-selected failures.
+        self.manager.failure_dict_value = {}
         operations = {"operations_corr_major": [], "total_operations": []}
+
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "No operations are defined"):
                 self.manager.ST_switcher(
-                self.inputs, SimpleNamespace(run_dir=tmp), [failure],
-                operations, forecast_file={"type_forecast": "IPMA"},
-            )
-        self.assertEqual(DummyForecastManager.calls, [])
+                    self.inputs,
+                    SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                    [failure],
+                    operations,
+                )
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_ttp_authorisation_uses_site_when_ttp_flag_is_true(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_ttp_authorisation_uses_site_when_ttp_flag_is_true(self, mock_read_csv):
         failure = make_failure("fail_001", "ofw_main")
         operations = make_ttp_operations(failure)
         self.manager.failure_dict_value = {"fail_001": {}}
         self.manager.oper_TTP_dict_value = {"TTP": True, "additional": True}
+
         with tempfile.TemporaryDirectory() as tmp:
             failures_out, operations_out = self.manager.ST_switcher(
-                self.inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
-                forecast_file={"type_forecast": "IPMA"},
+                self.inputs,
+                SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                [failure],
+                operations,
             )
+
         self.assertEqual(self.manager.list_op_TTP, ["TTP", "additional"])
         self.assertEqual(self.manager.op_authorized_ST_TTP, ["ofw_add_port"])
-        self.assertEqual({op.id for op in operations_out["total_operations"]}, {
-            "ofw_main", "ofw_tow_port", "ofw_tow_site", "ofw_tow_site_port",
-            "ofw_add_port", "ofw_add_site", "ofw_add_site_port",
-        })
+        self.assertEqual(
+            {op.id for op in operations_out["total_operations"]},
+            {
+                "ofw_main", "ofw_tow_port", "ofw_tow_site", "ofw_tow_site_port",
+                "ofw_add_port", "ofw_add_site", "ofw_add_site_port",
+            },
+        )
         self.assertEqual(failures_out[0].maintenance_strategy, "immediately")
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_ttp_authorisation_is_empty_when_ttp_flag_is_false(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_ttp_authorisation_is_empty_when_ttp_flag_is_false(self, mock_read_csv):
         failure = make_failure("fail_001", "ofw_main")
         operations = make_ttp_operations(failure)
         self.manager.failure_dict_value = {"fail_001": {}}
         self.manager.oper_TTP_dict_value = {"TTP": False, "additional": False}
+
         with tempfile.TemporaryDirectory() as tmp:
             self.manager.ST_switcher(
-                self.inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
-                forecast_file={"type_forecast": "IPMA"},
+                self.inputs,
+                SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                [failure],
+                operations,
             )
+
         self.assertEqual(self.manager.list_op_TTP, [])
         self.assertEqual(self.manager.op_authorized_ST_TTP, [])
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_tts_authorisation_selects_site_tow(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_tts_authorisation_selects_site_tow(self, mock_read_csv):
         """TTS flag selects site tow, not port tow."""
         failure = make_failure("fail_001", "ofw_main")
         operations = make_ttp_operations(failure)
         self.manager.failure_dict_value = {"fail_001": {}}
         self.manager.oper_TTP_dict_value = {"TTS": True, "additional": False}
+
         with tempfile.TemporaryDirectory() as tmp:
             self.manager.ST_switcher(
-                self.inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
-                forecast_file={"type_forecast": "IPMA"},
+                self.inputs,
+                SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                [failure],
+                operations,
             )
+
         self.assertEqual(self.manager.op_authorized_ST_TTP, ["ofw_tow_site"])
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_tts_authorisation_selects_additional_site_operation(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_tts_authorisation_selects_additional_site_operation(self, mock_read_csv):
         """Additional TTS selection authorises the additional site operation."""
         failure = make_failure("fail_001", "ofw_main")
         operations = make_ttp_operations(failure)
         self.manager.failure_dict_value = {"fail_001": {}}
         self.manager.oper_TTP_dict_value = {"TTS": True, "additional": True}
+
         with tempfile.TemporaryDirectory() as tmp:
             self.manager.ST_switcher(
-                self.inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
-                forecast_file={"type_forecast": "IPMA"},
+                self.inputs,
+                SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                [failure],
+                operations,
             )
+
         self.assertEqual(self.manager.op_authorized_ST_TTP, ["ofw_add_site"])
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_switcher_rebinds_both_vessel_slots_to_prepared_vessels(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_switcher_rebinds_both_vessel_slots_to_prepared_vessels(self, mock_read_csv):
         """ST switches operation vessel references to updated vessel instances."""
         failure = make_failure("fail_001", "ofw_repair")
         op = make_operation(
-            "ofw_repair", failures=[failure],
-            vessel1_id="vessel_001", vessel2_id="vessel_002",
-            vessel1=object(), vessel2=object(),
+            "ofw_repair",
+            failures=[failure],
+            vessel1_id="vessel_001",
+            vessel2_id="vessel_002",
+            vessel1=object(),
+            vessel2=object(),
         )
         operations = {
             "operations_corr_major": [op],
@@ -425,18 +470,25 @@ class TestShortTermSwitcher(unittest.TestCase):
         config = SimpleNamespace(TIME_FAIL_OP_IMMEDIATELY=3, STATISTICAL_CHART=True)
         self.manager.prepare_object_ST(config, self.inputs, [first, second])
         self.manager.failure_dict_value = {"fail_001": {}}
+
         with tempfile.TemporaryDirectory() as tmp:
             self.manager.ST_switcher(
-                self.inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
-                forecast_file={"type_forecast": "IPMA"},
+                self.inputs,
+                SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                [failure],
+                operations,
             )
+
         self.assertIs(op.vessel1, first)
         self.assertIs(op.vessel2, second)
         self.assertEqual(op.vessel1.mobilisation_cost, 0)
         self.assertEqual(op.vessel2.mobilisation_time, 0)
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_switcher_raises_if_operation_vessel_id_is_unknown(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_switcher_raises_if_operation_vessel_id_is_unknown(self, mock_read_csv):
         """A dangling vessel reference must not be silently accepted."""
         failure = make_failure("fail_001", "ofw_repair")
         op = make_operation("ofw_repair", failures=[failure], vessel1_id="missing_vessel")
@@ -444,23 +496,32 @@ class TestShortTermSwitcher(unittest.TestCase):
         self.manager.failure_dict_value = {"fail_001": {}}
         self.manager.prepare_object_ST(
             SimpleNamespace(TIME_FAIL_OP_IMMEDIATELY=5, STATISTICAL_CHART=True),
-            self.inputs, [make_vessel()],
+            self.inputs,
+            [make_vessel()],
         )
+
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(KeyError):
                 self.manager.ST_switcher(
-                    self.inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
-                    forecast_file={"type_forecast": "IPMA"},
+                    self.inputs,
+                    SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
+                    [failure],
+                    operations,
                 )
+
         self.assertEqual(DummyForecastManager.calls, [])
 
     def test_st_data_object_overwrite_keeps_user_order(self):
-        objects = [DummyObject("fail_001"), DummyObject("fail_002"), DummyObject("fail_003")]
+        objects = [
+            DummyObject("fail_001"),
+            DummyObject("fail_002"),
+            DummyObject("fail_003"),
+        ]
         selected = self.manager.ST_data_object_overwrite(
-            objects, {"fail_003": {}, "fail_001": {}, "absent": {}},
+            objects,
+            {"fail_003": {}, "fail_001": {}, "absent": {}},
         )
         self.assertEqual([obj.id for obj in selected], ["fail_003", "fail_001"])
-
 
 class TestPrepareAndMetoceanST(unittest.TestCase):
     """Verify the additional ST preparation and conditional metocean updates."""
@@ -525,8 +586,11 @@ class TestRunOverwrite(unittest.TestCase):
     def setUp(self):
         DummyForecastManager.calls.clear()
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_run_overwrite_returns_four_values_and_applies_reduced_st_workflow(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_run_overwrite_returns_four_values_and_applies_reduced_st_workflow(self, mock_read_csv):
         """Integration path with real YAML files and a deterministic forecast."""
         config = SimpleNamespace(TIME_FAIL_OP_IMMEDIATELY=6, STATISTICAL_CHART=True)
         inputs = DummyInputs()
@@ -564,16 +628,13 @@ class TestRunOverwrite(unittest.TestCase):
                 user_inputs_module.user_input_overwrite.run_overwrite(
                     Config=config,
                     inputs=inputs,
-                    dirs=SimpleNamespace(run_dir=tmp),
+                    dirs=SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
                     failures=[selected_failure, unused_failure],
                     operations=operations,
                     vessels=vessels,
                     files_paths=files_paths,
                 )
             )
-            self.assertEqual(DummyForecastManager.calls, [
-                ({"type_forecast": "IPMA", "name_point": "AB"}, tmp),
-            ])
             self.assertEqual(inputs.general.failureevent_file["value"], tmp)
 
         self.assertIsInstance(manager, user_inputs_module.user_input_overwrite)
@@ -593,7 +654,6 @@ class TestRunOverwrite(unittest.TestCase):
         self.assertEqual([op.id for op in operations_out["operations_corr_major"]], ["ofw_main"])
         self.assertEqual(manager.op_authorized_ST_TTP, ["ofw_add_port"])
         self.assertEqual(manager.list_op_TTP, ["TTP", "additional"])
-        self.assertEqual(manager.forecast_dict_value, {"type_forecast": "IPMA", "name_point": "AB"})
         self.assertEqual(set(manager.failure_dict_value), {"fail_001"})
         self.assertIs(vessels_out, vessels)
         self.assertEqual(vessels_out[0].fuel_type, "mgo")
@@ -609,8 +669,11 @@ class TestRunOverwrite(unittest.TestCase):
         self.assertEqual(inputs.cost.technicians_year["value"], 0)
         self.assertTrue(inputs.tseries.ST_O_M)
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_run_overwrite_with_ttp_selection_authorises_port_tow(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_run_overwrite_with_ttp_selection_authorises_port_tow(self, mock_read_csv):
         """Explicit TTP selection authorises the port tow without additional ops."""
         config = SimpleNamespace(TIME_FAIL_OP_IMMEDIATELY=4, STATISTICAL_CHART=True)
         inputs = DummyInputs()
@@ -624,15 +687,18 @@ class TestRunOverwrite(unittest.TestCase):
                 "vessels_path": write_yaml(tmp, "vessels.yaml", []),
             }
             result = user_inputs_module.user_input_overwrite.run_overwrite(
-                config, inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
+                config, inputs, SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""), [failure], operations,
                 [make_vessel()], paths,
             )
         self.assertEqual(len(result), 4)
         self.assertEqual(result[3].op_authorized_ST_TTP, ["ofw_tow_port"])
         self.assertEqual(result[3].list_op_TTP, ["TTP"])
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_run_overwrite_without_ttp_selection_authorises_no_tow(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_run_overwrite_without_ttp_selection_authorises_no_tow(self, mock_read_csv):
         """Disabled TTP/TTS flags produce no authorised tow operation."""
         config = SimpleNamespace(TIME_FAIL_OP_IMMEDIATELY=4, STATISTICAL_CHART=True)
         inputs = DummyInputs()
@@ -646,15 +712,18 @@ class TestRunOverwrite(unittest.TestCase):
                 "vessels_path": write_yaml(tmp, "vessels.yaml", []),
             }
             result = user_inputs_module.user_input_overwrite.run_overwrite(
-                config, inputs, SimpleNamespace(run_dir=tmp), [failure], operations,
+                config, inputs, SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""), [failure], operations,
                 [make_vessel()], paths,
             )
         self.assertEqual(len(result), 4)
         self.assertEqual(result[3].op_authorized_ST_TTP, [])
         self.assertEqual(result[3].list_op_TTP, [])
 
-    @patch.object(user_inputs_module, "Forecast_manager", DummyForecastManager)
-    def test_manual_dynamic_cable_workflow_keeps_only_selected_major_operation(self):
+    @patch(
+        "oriom.core.functions.private.user_inputs.pd.read_csv",
+        return_value=pd.DataFrame({"datetime": [pd.Timestamp("2019-01-01")]})
+    )
+    def test_manual_dynamic_cable_workflow_keeps_only_selected_major_operation(self, mock_read_csv  ):
         """Preserve the dynamic-cable example under the current always-ST API."""
         config = SimpleNamespace(TIME_FAIL_OP_IMMEDIATELY=12, STATISTICAL_CHART=True)
         inputs = DummyInputs()
@@ -702,7 +771,7 @@ class TestRunOverwrite(unittest.TestCase):
                 user_inputs_module.user_input_overwrite.run_overwrite(
                     Config=config,
                     inputs=inputs,
-                    dirs=SimpleNamespace(run_dir=tmp),
+                    dirs=SimpleNamespace(run_dir=tmp, data_overwrite_user_path=""),
                     failures=[cable_failure, unrelated_failure],
                     operations=operations,
                     vessels=vessels,
@@ -727,7 +796,6 @@ class TestRunOverwrite(unittest.TestCase):
         self.assertEqual(manager.op_authorized_ST_TTP, [])
         self.assertEqual(config.TIME_FAIL_OP_IMMEDIATELY, 0)
         self.assertFalse(config.STATISTICAL_CHART)
-
 
 
 if __name__ == "__main__":

@@ -218,12 +218,16 @@ class DummyGen:
 class DummyCost:
     def __init__(self):
         self.electricity_price_dict = {'wt':100, 'wec': 100, 'pv': 100}
-
+        
+class DummyTSeries:
+    def __init__(self, ST):
+        self.ST = ST
 class DummyInput:
     def __init__(self, start_year, start_month, lifetime, energy_path):
         self.stats = DummyStats(start_year, start_month, lifetime)
         self.general = DummyGen(energy_path)
         self.cost = DummyCost()
+        self.tseries = DummyTSeries(False)
 
 
 

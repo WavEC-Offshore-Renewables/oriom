@@ -76,7 +76,7 @@ class TestEnergyCalculation(unittest.TestCase):
         """
         events = make_merged_events()
         power = make_power(values=(10, 10, 10, 10, 10))
-        merged = corrective_energy.merge_timeseries(events.copy(deep=True), power)
+        merged = corrective_energy.merge_timeseries(events.copy(deep=True), power, False)
         self.assertNotIn("Power_loss_kW", merged.columns)
         actual = corrective_energy.manage_energy_calculation(
             df_tech=events,
@@ -84,6 +84,7 @@ class TestEnergyCalculation(unittest.TestCase):
             STATISTIC_ENERGY=False,
             metocean_timeseries=power,
             tech1="wind",
+            ST=False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [2.0, 2.0, 0.0, 0.0, 0.0])
         self.assertEqual(actual["Perc_availability"].tolist(), [80, 80, 100, 100, 100])
@@ -101,6 +102,7 @@ class TestEnergyCalculation(unittest.TestCase):
             STATISTIC_ENERGY=False,
             metocean_timeseries=power,
             tech1="wind",
+            ST = False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [5.0, 10.0, 0.0, 0.0, 0.0])
         self.assertEqual(actual.index.tolist(), list(range(5)))
@@ -255,7 +257,7 @@ class TestMergeTimeseries(unittest.TestCase):
 
     def test_merges_and_forward_fills_availability_and_location_states(self):
         power = make_power()
-        actual = corrective_energy.merge_timeseries(make_merged_events(), power)
+        actual = corrective_energy.merge_timeseries(make_merged_events(), power, False)
         self.assertEqual(actual["Perc_availability"].tolist(), [80, 80, 100, 100, 100])
         self.assertEqual(actual["Loc"].tolist(), [["A"], ["A"], [], [], []])
         self.assertEqual(actual["p_wind"].tolist(), [1000, 2000, 3000, 4000, 5000])
@@ -264,7 +266,7 @@ class TestMergeTimeseries(unittest.TestCase):
     def test_wave_branch_uses_p_wave_not_p_wind(self):
         """The tech-specific power column is left untouched for manage to use."""
         power = make_power(tech="wave", values=(100, 200, 300))
-        actual = corrective_energy.merge_timeseries(make_merged_events(), power)
+        actual = corrective_energy.merge_timeseries(make_merged_events(), power, False)
         self.assertEqual(actual["p_wave"].tolist(), [100, 200, 300])
         self.assertNotIn("p_wind", actual.columns)
         self.assertNotIn("Power_loss_kW", actual.columns)
@@ -275,7 +277,7 @@ class TestMergeTimeseries(unittest.TestCase):
             ("2025-01-01 08:20", "B", "shut", True, 60),
             ("2025-01-01 10:05", "A", "fix", True, 80),
         ])
-        actual = corrective_energy.merge_timeseries(events, make_power())
+        actual = corrective_energy.merge_timeseries(events, make_power(), False)
         self.assertEqual(len(actual), 5)
         self.assertEqual(actual["Perc_availability"].tolist(), [60, 60, 80, 80, 80])
         self.assertEqual(actual["Loc"].tolist(), [["A", "B"], ["A", "B"], ["B"], ["B"], ["B"]])
@@ -283,14 +285,14 @@ class TestMergeTimeseries(unittest.TestCase):
 
     def test_no_forward_fill_before_first_event(self):
         events = make_events([("2025-01-01 09:05", "A", "shut", True, 70)])
-        actual = corrective_energy.merge_timeseries(events, make_power())
+        actual = corrective_energy.merge_timeseries(events, make_power(), False)
         self.assertTrue(pd.isna(actual["Perc_availability"].iloc[0]))
         self.assertEqual(actual["Perc_availability"].iloc[1:].tolist(), [70] * 4)
         self.assertEqual(actual["Loc"].iloc[1:].tolist(), [["A"]] * 4)
         self.assertNotIn("Power_loss_kW", actual.columns)
 
     def test_no_event_data_does_not_assume_full_availability(self):
-        actual = corrective_energy.merge_timeseries(make_events([]), make_power())
+        actual = corrective_energy.merge_timeseries(make_events([]), make_power(), False)
         self.assertEqual(len(actual), 5)
         self.assertTrue(actual["Perc_availability"].isna().all())
         self.assertNotIn("Power_loss_kW", actual.columns)
@@ -300,7 +302,7 @@ class TestMergeTimeseries(unittest.TestCase):
             ("2025-01-01 07:05", "A", "shut", True, 60),
             ("2025-01-01 20:05", "A", "fix", True, 100),
         ])
-        actual = corrective_energy.merge_timeseries(events, make_power())
+        actual = corrective_energy.merge_timeseries(events, make_power(), False)
         self.assertEqual(len(actual), 5)
         self.assertTrue(actual["Perc_availability"].isna().all())
         self.assertNotIn("Power_loss_kW", actual.columns)
@@ -308,7 +310,7 @@ class TestMergeTimeseries(unittest.TestCase):
     def test_left_join_preserves_all_original_power_samples(self):
         power = make_power().iloc[::-1].reset_index(drop=True)
         before = power.copy(deep=True)
-        actual = corrective_energy.merge_timeseries(make_merged_events(), power)
+        actual = corrective_energy.merge_timeseries(make_merged_events(), power, False)
         self.assertEqual(len(actual), len(power))
         self.assertTrue(actual["datetime"].is_monotonic_increasing)
         self.assertEqual(actual.index.tolist(), [0, 1, 2, 3, 4])
@@ -316,7 +318,7 @@ class TestMergeTimeseries(unittest.TestCase):
         assert_frame_equal(power, before)
 
     def test_intermediate_event_fields_are_excluded(self):
-        actual = corrective_energy.merge_timeseries(make_merged_events(), make_power())
+        actual = corrective_energy.merge_timeseries(make_merged_events(), make_power(), False)
         self.assertNotIn("Shut/Fix", actual.columns)
         self.assertNotIn("Shutdown", actual.columns)
         self.assertNotIn("Date", actual.columns)
@@ -326,37 +328,37 @@ class TestMergeTimeseries(unittest.TestCase):
         """The availability state is zero; actual kW loss is tested in manage."""
         events = make_events([("2025-01-01 08:05", "A", "shut", True, 0)])
         power = make_power(values=(200, 300))
-        merged = corrective_energy.merge_timeseries(events, power)
+        merged = corrective_energy.merge_timeseries(events, power, False)
         self.assertEqual(merged["Perc_availability"].tolist(), [0, 0])
         self.assertEqual(merged["p_wind"].tolist(), [200, 300])
         self.assertNotIn("Power_loss_kW", merged.columns)
 
     def test_full_availability_loses_no_power(self):
         events = make_events([("2025-01-01 08:05", "A", "fix", True, 100)])
-        merged = corrective_energy.merge_timeseries(events, make_power())
+        merged = corrective_energy.merge_timeseries(events, make_power(), False)
         self.assertEqual(merged["Perc_availability"].tolist(), [100] * 5)
         self.assertNotIn("Power_loss_kW", merged.columns)
 
     def test_missing_technology_power_column_raises_key_error(self):
         """Power columns are validated by manage, not by merge_timeseries."""
-        merged = corrective_energy.merge_timeseries(make_merged_events(), make_power("wind"))
+        merged = corrective_energy.merge_timeseries(make_merged_events(), make_power("wind"), False)
         self.assertIn("p_wind", merged)
         self.assertNotIn("p_wave", merged)
         with self.assertRaises(KeyError):
             corrective_energy.manage_energy_calculation(
                 make_merged_events(), pd.Series({1: 999}), False,
-                make_power("wind"), "wave"
+                make_power("wind"), "wave", False
             )
 
     def test_missing_forward_fill_column_raises_key_error(self):
         with patch.object(corrective_energy, "COLS_TO_FILL", ["nonexistent_column"]):
             with self.assertRaises(KeyError):
-                corrective_energy.merge_timeseries(make_merged_events(), make_power())
+                corrective_energy.merge_timeseries(make_merged_events(), make_power(), False)
 
     def test_power_dataframe_is_not_modified(self):
         power = make_power()
         before = power.copy(deep=True)
-        corrective_energy.merge_timeseries(make_merged_events(), power)
+        corrective_energy.merge_timeseries(make_merged_events(), power, False)
         assert_frame_equal(power, before)
 
     def test_rounded_event_timestamps_match_hourly_power_samples(self):
@@ -365,14 +367,14 @@ class TestMergeTimeseries(unittest.TestCase):
             ("2025-01-01 09:31", "A", "fix", True, 100),
         ])
         power = make_power(values=(100, 200, 300, 400))
-        merged = corrective_energy.merge_timeseries(events, power)
+        merged = corrective_energy.merge_timeseries(events, power, False)
         self.assertEqual(merged["Perc_availability"].tolist(), [75, 75, 100, 100])
         self.assertEqual(merged["Loc"].tolist(), [["A"], ["A"], [], []])
 
     def test_merge_accepts_multiple_technology_power_columns(self):
         power = make_power()
         power["p_wave"] = [10, 20, 30, 40, 50]
-        merged = corrective_energy.merge_timeseries(make_merged_events(), power)
+        merged = corrective_energy.merge_timeseries(make_merged_events(), power, False)
         self.assertEqual(merged["p_wind"].tolist(), power["p_wind"].tolist())
         self.assertEqual(merged["p_wave"].tolist(), power["p_wave"].tolist())
         self.assertNotIn("Power_loss_kW", merged.columns)
@@ -380,18 +382,18 @@ class TestMergeTimeseries(unittest.TestCase):
     def test_merge_preserves_all_metocean_fields(self):
         power = make_power()
         power["Hs"] = [0.5, 0.6, 0.8, 1.0, 1.2]
-        merged = corrective_energy.merge_timeseries(make_merged_events(), power)
+        merged = corrective_energy.merge_timeseries(make_merged_events(), power, False)
         self.assertEqual(merged["Hs"].tolist(), power["Hs"].tolist())
 
     def test_merge_calls_counter_loc_once(self):
         with patch.object(corrective_energy, "counter_Loc", wraps=corrective_energy.counter_Loc) as counter:
-            actual = corrective_energy.merge_timeseries(make_merged_events(), make_power())
+            actual = corrective_energy.merge_timeseries(make_merged_events(), make_power(), False)
         counter.assert_called_once()
         self.assertEqual(len(actual), 5)
 
     def test_multiple_calls_have_independent_outputs(self):
-        first = corrective_energy.merge_timeseries(make_merged_events(), make_power())
-        second = corrective_energy.merge_timeseries(make_merged_events(), make_power())
+        first = corrective_energy.merge_timeseries(make_merged_events(), make_power(), False)
+        second = corrective_energy.merge_timeseries(make_merged_events(), make_power(), False)
         first.at[0, "Loc"].append("EXTRA")
         self.assertEqual(second.at[0, "Loc"], ["A"])
 
@@ -410,7 +412,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
     def test_non_statistical_wind_uses_hourly_power(self):
         actual = corrective_energy.manage_energy_calculation(
             make_merged_events(), pd.Series({1: 100000}), False,
-            make_power(), "wind"
+            make_power(), "wind", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [200, 400, 0, 0, 0])
         self.assertEqual(actual["Perc_availability"].tolist(), [80, 80, 100, 100, 100])
@@ -418,7 +420,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
     def test_non_statistical_wave_uses_wave_power(self):
         actual = corrective_energy.manage_energy_calculation(
             make_merged_events(), pd.Series({1: 100000}), False,
-            make_power("wave", values=(10, 20, 30)), "wave"
+            make_power("wave", values=(10, 20, 30)), "wave", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [2, 4, 0])
 
@@ -429,7 +431,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
         ])
         power = make_power(start="2025-01-31 23:00", values=(10, 20, 30))
         actual = corrective_energy.manage_energy_calculation(
-            events, pd.Series({1: 1000, 2: 2000}), True, power, "wind"
+            events, pd.Series({1: 1000, 2: 2000}), True, power, "wind", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [200, 1000, 1000])
         self.assertEqual(actual["Perc_availability"].tolist(), [80, 50, 50])
@@ -439,7 +441,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
         events = make_events([("2025-01-01 08:05", "A", "shut", True, 40)])
         actual = corrective_energy.manage_energy_calculation(
             events, pd.Series({1: 3000}), True,
-            make_power(values=(100, 200)), "wind"
+            make_power(values=(100, 200)), "wind", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [1800, 1800])
 
@@ -447,7 +449,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
         events = make_events([("2025-02-01 08:05", "A", "shut", True, 60)])
         power = make_power(start="2025-02-01 08:00", values=(100, 200))
         actual = corrective_energy.manage_energy_calculation(
-            events, pd.Series({1: 1000}), True, power, "wind"
+            events, pd.Series({1: 1000}), True, power, "wind", False
         )
         self.assertTrue(actual["Power_loss_kW"].isna().all())
 
@@ -455,7 +457,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
         events = make_events([("2025-01-01 08:05", "A", "shut", True, 50)])
         only_datetime = make_power()[["datetime"]].copy()
         actual = corrective_energy.manage_energy_calculation(
-            events, pd.Series({1: 800}), True, only_datetime, "wave"
+            events, pd.Series({1: 800}), True, only_datetime, "wave", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [400] * 5)
 
@@ -463,13 +465,13 @@ class TestManageEnergyCalculation(unittest.TestCase):
         with self.assertRaises(KeyError):
             corrective_energy.manage_energy_calculation(
                 make_merged_events(), pd.Series({1: 100}), False,
-                make_power(), "wave"
+                make_power(), "wave", False
             )
 
     def test_before_first_event_loss_is_nan(self):
         events = make_events([("2025-01-01 09:05", "A", "shut", True, 50)])
         actual = corrective_energy.manage_energy_calculation(
-            events, pd.Series({1: 1000}), False, make_power(), "wind"
+            events, pd.Series({1: 1000}), False, make_power(), "wind", False
         )
         self.assertTrue(pd.isna(actual["Power_loss_kW"].iloc[0]))
         self.assertEqual(actual["Power_loss_kW"].iloc[1:].tolist(), [1000, 1500, 2000, 2500])
@@ -478,7 +480,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
         events = make_events([("2025-01-01 08:05", "A", "shut", True, 0)])
         actual = corrective_energy.manage_energy_calculation(
             events, pd.Series({1: 900}), False,
-            make_power(values=(200, 300)), "wind"
+            make_power(values=(200, 300)), "wind", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [200, 300])
 
@@ -486,7 +488,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
         events = make_events([("2025-01-01 08:05", "A", "fix", True, 100)])
         actual = corrective_energy.manage_energy_calculation(
             events, pd.Series({1: 900}), False,
-            make_power(values=(200, 300)), "wind"
+            make_power(values=(200, 300)), "wind", False
         )
         self.assertEqual(actual["Power_loss_kW"].tolist(), [0, 0])
 
@@ -496,7 +498,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
             ("2025-01-01 08:05", "A", "shut", True, 60),
         ])
         result = corrective_energy.manage_energy_calculation(
-            events, pd.Series({1: 1500}), False, make_power(), "wind"
+            events, pd.Series({1: 1500}), False, make_power(), "wind", False
         )
         self.assertTrue(events["Date"].is_monotonic_increasing)
         self.assertEqual(events.index.tolist(), [0, 1])
@@ -506,18 +508,18 @@ class TestManageEnergyCalculation(unittest.TestCase):
     def test_merge_called_without_obsolete_tech_argument(self):
         with patch.object(corrective_energy, "merge_timeseries", wraps=corrective_energy.merge_timeseries) as mocked:
             result = corrective_energy.manage_energy_calculation(
-                make_merged_events(), pd.Series({1: 1000}), False, make_power(), "wind"
+                make_merged_events(), pd.Series({1: 1000}), False, make_power(), "wind", False
             )
         mocked.assert_called_once()
-        self.assertEqual(len(mocked.call_args.args), 2)
+        self.assertEqual(len(mocked.call_args.args), 3)
         self.assertEqual(len(result), 5)
 
     def test_non_statistical_branch_ignores_monthly_power_values(self):
         first = corrective_energy.manage_energy_calculation(
-            make_merged_events(), pd.Series({1: 1}), False, make_power(), "wind"
+            make_merged_events(), pd.Series({1: 1}), False, make_power(), "wind", False
         )
         second = corrective_energy.manage_energy_calculation(
-            make_merged_events(), pd.Series({1: 100000}), False, make_power(), "wind"
+            make_merged_events(), pd.Series({1: 100000}), False, make_power(), "wind", False
         )
         self.assertEqual(first["Power_loss_kW"].tolist(), second["Power_loss_kW"].tolist())
 
@@ -527,7 +529,7 @@ class TestManageEnergyCalculation(unittest.TestCase):
             with self.subTest(statistical=mode):
                 actual = corrective_energy.manage_energy_calculation(
                     events.copy(deep=True), pd.Series({1: 1000}), mode,
-                    make_power(values=(100, 200)), "wind"
+                    make_power(values=(100, 200)), "wind", False
                 )
                 self.assertTrue(pd.isna(actual["Power_loss_kW"].iloc[0]))
                 self.assertEqual(actual["Power_loss_kW"].iloc[1], 60 if not mode else 300)

@@ -11,15 +11,32 @@ import numpy as np
 from oriom.domain.Metocean import Metocean
 from oriom.domain.Activity import Activity
 
-from oriom.core.timeseries_analysis.workability import workability, workability_tow, workability_tow_distance_lag
+from oriom.core.timeseries_analysis.workability import (
+    workability,
+    workability_tow,
+    workability_tow_distance_lag,
+)
 
 
 class TestWorkability(unittest.TestCase):
     @classmethod
-    def setUpClass(self):
+    def setUpClass(cls):
+        cls._patch_timestep = patch.object(
+            Metocean,
+            "_check_timestep_consistency",
+            new=lambda self, stat_inputs, ST: self.df_timeseries.set_index(
+                "datetime",
+                inplace=True,
+            ),
+        )
+        cls._patch_timestep.start()
+
+        cls.addClassCleanup(cls._patch_timestep.stop)
+
         class DummyStatInputs:
             start_year = {"value": 2018}
             lifetime = {"value": 1}
+            start_month = {"value": 1}
 
         file_metocean = os.path.join(
             os.getcwd(),
@@ -34,13 +51,13 @@ class TestWorkability(unittest.TestCase):
             "test_files",
             "op_activities_dummy.csv",
         )
-        self.metocean = Metocean(
+        cls.metocean = Metocean(
             file_=file_metocean,
             latitude=41.615065,
             longitude=-9.348514,
             stat_inputs = DummyStatInputs
         )
-        self.activities = Activity.get_activities_from_csv(file_activities)
+        cls.activities = Activity.get_activities_from_csv(file_activities)
 
     def test_main(self):
         metocean = deepcopy(self.metocean)

@@ -215,7 +215,10 @@ class TestFix(unittest.TestCase):
             tech="wind",
             names_tech="device",
             n_pv_per_string=None,
-            r = pd.Series({'id': 'ofw_001'})
+            r = pd.Series({'id': 'ofw_001'}),
+            event = '',
+            op_add_tow = {},
+            op_corr_tow = {},
         )
 
         self.assertEqual(G_out.nodes[1]["power"], 1.0)
@@ -240,7 +243,10 @@ class TestFix(unittest.TestCase):
             tech="wind",
             names_tech="device",
             n_pv_per_string=None,
-            r = pd.Series({'id': 'ofw_001'})
+            r = pd.Series({'id': 'ofw_001'}),
+            event = '',
+            op_add_tow = {},
+            op_corr_tow = {},
         )
 
         self.assertTrue(G_out.edges[1, 0]["visible"])
@@ -262,6 +268,9 @@ class TestFix(unittest.TestCase):
             tech="wind",
             names_tech="array_cable",
             n_pv_per_string=None,
+            event = '',
+            op_add_tow = {},
+            op_corr_tow = {},
         )
 
         self.assertTrue(G_out.edges[1, 0]["visible"])
@@ -289,6 +298,9 @@ class TestFix(unittest.TestCase):
             tech="PV",
             names_tech="opv_fail_device",
             n_pv_per_string=4,
+            event = '',
+            op_add_tow = {},
+            op_corr_tow = {},
         )
 
         self.assertEqual(G_out.nodes[10]["power"], 6.0)
@@ -575,6 +587,8 @@ class TestTowStringShutdown(unittest.TestCase):
             event="tow",
             n_pv_per_string=None,
             r=pd.Series({"id": "tow_fix"}),
+            op_add_tow = {},
+            op_corr_tow = {},
         )
 
         mock_manage.assert_called_once()
@@ -607,6 +621,7 @@ class TestTowStringShutdown(unittest.TestCase):
             op_add_tow=op_add_tow,
             n_pv_per_string=None,
             r=pd.Series({"id": "tow_fix"}),
+            op_corr_tow={},
         )
 
         mock_manage.assert_called_once()
@@ -691,6 +706,8 @@ class TestTowStringNoShutdown(unittest.TestCase):
             event="tow",
             n_pv_per_string=None,
             r=pd.Series({"id": "tow_fix"}),
+            op_corr_tow={},
+            op_add_tow={},
         )
 
         mock_manage.assert_not_called()
@@ -719,6 +736,7 @@ class TestTowStringNoShutdown(unittest.TestCase):
             op_add_tow=op_add_tow,
             n_pv_per_string=None,
             r=pd.Series({"id": "tow_fix"}),
+            op_corr_tow={},
         )
 
         mock_manage.assert_not_called()

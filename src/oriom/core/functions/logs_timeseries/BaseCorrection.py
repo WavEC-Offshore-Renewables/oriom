@@ -142,17 +142,21 @@ class CorrectionDeferred(BaseCorrection):
         else:
             self.time_fail_op_immediately = 0
         self.date_op = datetime(
-            year = (
+            year=(
                 self.date_failure.year
                 if (preferred_month, day_preferred) >= (self.date_failure.month, self.date_failure.day)
                 else self.date_failure.year + 1
             ),
-            month=preferred_month,
-            day=day_preferred,
-            hour=5,
-            minute=0,
-            second=0
+            month=preferred_month, day=day_preferred, hour=5, minute=0, second=0
         )
+
+        if self.date_op < self.date_failure:
+            self.date_op = self.date_op.replace(
+                hour=self.date_failure.hour,
+                minute=self.date_failure.minute,
+                second=self.date_failure.second,
+                microsecond=self.date_failure.microsecond
+            )
 
     def add_leadtime_tow(self, lead_mob_time: float):
         self.date_end_leadtime = self.date_op + timedelta(hours=lead_mob_time)

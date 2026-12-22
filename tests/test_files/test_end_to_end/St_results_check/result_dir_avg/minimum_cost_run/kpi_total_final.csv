@@ -1,0 +1,7 @@
+vessel_id,vessel type,n_chart_days,av_vessel_costs,tot_vessel_costs,av_mobilization_costs,tot_mobilization_costs,av_technicians_costs,tot_technicians_costs,av_part_costs,tot_part_costs,av_rov_costs,tot_rov_costs,av_other_costs,tot_other_costs,average_direct_costs,lifetime_direct_costs
+v002,multicat,0,0,0.0,0,0,0,0,0,0,0,0,0,0,0,0.0
+v001,ctv,4,1100.14,4400.57,0,0,525.0,2100,2500.0,10000,0.0,0,0.0,0,4650.14,16500.57
+port,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+technician,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+insurance,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+total,,,,4400.57,,0,,2100,,10000,,0,,0,,16500.57

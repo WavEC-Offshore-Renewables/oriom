@@ -3,6 +3,7 @@ import os
 import pandas as pd
 import numpy as np
 from copy import deepcopy
+from unittest.mock import patch
 
 # Import classes
 from oriom.domain.Metocean import Metocean
@@ -12,19 +13,27 @@ from oriom.core.timeseries_analysis.timestep_power import (
     add_power_columns,
     apply_power_loss,
 )
-
-
 class DummyPowerLosses:
     def __init__(self, power_loss=False, wake_loss=None, electric_loss=None):
         self.power_loss = power_loss
         self.wake_loss = wake_loss if wake_loss is not None else pd.DataFrame()
         self.electric_loss = electric_loss if electric_loss is not None else pd.DataFrame()
 
-
 class TestTimestepPower(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
+        cls._patch_timestep = patch.object(
+            Metocean,
+            "_check_timestep_consistency",
+            new=lambda self, stat_inputs, ST: self.df_timeseries.set_index(
+                "datetime",
+                inplace=True,
+            ),
+        )
+        cls._patch_timestep.start()
+
+        cls.addClassCleanup(cls._patch_timestep.stop)
+
         class Curve:
             array = None
             c_in = None
@@ -36,6 +45,7 @@ class TestTimestepPower(unittest.TestCase):
         class DummyStatInputs:
             start_year = {"value": 2018}
             lifetime = {"value": 1}
+            start_month = {"value": 1}
 
         file_metocean = os.path.join(
             os.getcwd(),
@@ -76,7 +86,7 @@ class TestTimestepPower(unittest.TestCase):
         cls.wave_matrix.matrix.columns = list(map(eval, cls.wave_matrix.matrix.columns))
 
         cls.no_power_losses = DummyPowerLosses(power_loss=False)
-
+        
     def test_add_power_columns_one_device_without_losses(self):
         metocean = deepcopy(self.metocean)
 

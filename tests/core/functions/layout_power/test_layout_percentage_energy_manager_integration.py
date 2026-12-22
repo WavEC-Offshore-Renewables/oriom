@@ -665,7 +665,6 @@ class TestLayoutPercentageEnergyManagerIntegration(unittest.TestCase):
 
         return result, graph
 
-    @skip
     def test_tow_to_port_cases_4_turbines_two_strings_failure_at_node_2(self):
         """
         Test the 10 TTP cases for 4 turbines split into two strings.

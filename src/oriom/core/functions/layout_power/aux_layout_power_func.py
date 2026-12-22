@@ -393,36 +393,36 @@ def timeseries_power_preventive_evaluation(
             base_factor_last_last = power_level * math.ceil(n_dev_last)
 
     # for each inspection planned evaluate energy loss and shutdown hours
-    for insp_start, insp_end in zip(inspection_date_starts, inspection_date_ends):
-        energy, hour_shut = 0, 0
-        for i, (date_start, date_end) in enumerate(zip(insp_start, insp_end)):
-            # filter power data
-            mask = (metocean_timeseries.index >= date_start) & (metocean_timeseries.index < date_end)
-            power_data = metocean_timeseries.loc[mask, power_col]
-            if power_data.empty:
-                continue
-            # divide the hours in different group if consecutive op have been done (n_device_shift>n_crew)
-            if (i+1) == len(insp_start) and insp.days_last != 0:
-                power_data_groups = np.array_split(power_data, coeff_last)
-                for jj, group in enumerate(power_data_groups):
-                    if (jj+1) == len(power_data_groups):
-                        energy += group.sum() * base_factor_last_last
-                        hour_shut += len(group) * base_factor_last_last
-                    else:
-                        energy += group.sum() * base_factor_last
-                        hour_shut += len(group) * base_factor_last
-            else:
-                power_data_groups = np.array_split(power_data, coeff_main)
-                for group in power_data_groups:
-                    energy += group.sum() * base_factor_main
-                    hour_shut += len(group) * base_factor_main
-        energy_list.append(energy)
-        shutdown_hour_list.append(hour_shut)
+    if getattr(insp, 'device_shutdown', False) or towing_inspection:
+        for insp_start, insp_end in zip(inspection_date_starts, inspection_date_ends):
+            energy, hour_shut = 0, 0
+            for i, (date_start, date_end) in enumerate(zip(insp_start, insp_end)):
+                # filter power data
+                mask = (metocean_timeseries.index >= date_start) & (metocean_timeseries.index < date_end)
+                power_data = metocean_timeseries.loc[mask, power_col]
+                if power_data.empty:
+                    continue
+                # divide the hours in different group if consecutive op have been done (n_device_shift>n_crew)
+                if (i+1) == len(insp_start) and insp.days_last != 0:
+                    power_data_groups = np.array_split(power_data, coeff_last)
+                    for jj, group in enumerate(power_data_groups):
+                        if (jj+1) == len(power_data_groups):
+                            energy += group.sum() * base_factor_last_last
+                            hour_shut += len(group) * base_factor_last_last
+                        else:
+                            energy += group.sum() * base_factor_last
+                            hour_shut += len(group) * base_factor_last
+                else:
+                    power_data_groups = np.array_split(power_data, coeff_main)
+                    for group in power_data_groups:
+                        energy += group.sum() * base_factor_main
+                        hour_shut += len(group) * base_factor_main
+            energy_list.append(energy)
+            shutdown_hour_list.append(hour_shut)
 
     if not energy_list:
-        energy_list.append(0)
-    if not shutdown_hour_list:
-        shutdown_hour_list.append(0)
+        energy_list.extend([0] * len(inspection_date_starts))
+        shutdown_hour_list.extend([0] * len(inspection_date_starts))
 
     return energy_list, shutdown_hour_list
 
