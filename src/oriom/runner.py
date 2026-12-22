@@ -130,6 +130,7 @@ def run(Config: ConfigRun | None = None):
             scenarios_file = files.scenarios_file
         ),
     )
+    inputs.tseries.ST = getattr(Config, 'ST', False)
 
     logging.info('--------------------\tINPUTS - TECHNOLOGIES - POWER PRODUCTION\t--------------------')
     farm_technologies = TechnologyBuilder.build_technologies(
@@ -272,7 +273,7 @@ def run(Config: ConfigRun | None = None):
     logging.info('---------------------------------------------------------------')
 
     results_container = Results()
-    iterations = inputs.general.number_runs["value"] if not inputs.tseries.ST_O_M else len(metocean_dict['metocean'].df_timeseries)
+    iterations = inputs.general.number_runs["value"] if not inputs.tseries.ST_O_M else len(metocean_dict['metocean'].df_timeseries) - 1
     for r in range(iterations):
         logging.info('Simulating run number: %d \n This process might take a while', r)
         result_dir_r = os.path.join(dirs.result_dir,f"{'result_'}{r}")
@@ -342,13 +343,4 @@ def run(Config: ConfigRun | None = None):
     return dirs
 
 if __name__ == "__main__":
-    files = [
-        "form_template",
-    ]
-    address_use = [
-        r'.',
-    ]
-
-    for file, address in zip(files, address_use):
-        Config = prepare_config(file_name=file, address_use = address)
-        run(Config = Config)
+    pass

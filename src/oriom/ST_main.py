@@ -113,7 +113,8 @@ def run(config: ConfigRun | None = None):
 
     # Configure logging
     for handler in logging.root.handlers[:]:
-                    logging.root.removeHandler(handler)
+        logging.root.removeHandler(handler)
+        
     logging.basicConfig(
             filename=os.path.join(dirs.run_dir, 'logging.log'),
             encoding='utf-8',
