@@ -562,6 +562,5 @@ def define_operation_values(
     return df_op_values
 
 
-
 if __name__ == '__main__':
     pass

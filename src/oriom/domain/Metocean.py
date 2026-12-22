@@ -50,6 +50,7 @@ class Metocean():
             latitude: float,
             longitude: float,
             stat_inputs: object = None,
+            ST: bool = None,
             h_ws_measurements: float=None,
             run_funcs: bool=True,
             out_dir: str=None
@@ -60,7 +61,8 @@ class Metocean():
             file_ (str): Timeseries file path location.
             latitude (float): Latitude for the location of the timeseries.
             longitude (float): Longitude for the location of the timeseries.
-            stat_inputs (float): Object of class Input.Statistical.
+            stat_inputs (obj): Object of class Input.Statistical.
+            ST (bool): Flag to see if ST O&M analysis
             h_ws_measurements (:obj:`float`,*optional*): Wind speed measurement height. Defaults to ``None``.
             run_funcs (:obj:`bool`,*optional*): Run inbuilt functions when created. Defaults to ``True``.
             out_dir (:obj:`str`,*optional*): Directory to save the Metocean parameters. Defaults to `None`.
@@ -82,7 +84,7 @@ class Metocean():
             self._check_attributes()
             self._read_file()
             if stat_inputs:
-                self._check_timestep_consistency(stat_inputs)
+                self._check_timestep_consistency(stat_inputs, ST)
             else:
                 self._check_timestep_consistency()
             self.interpolate()
@@ -141,13 +143,10 @@ class Metocean():
             if var not in df_timeseries.columns.to_list():
                 cols_final.remove(var)
         df_timeseries = df_timeseries[cols_final]
-
-        df_timeseries.set_index('datetime', inplace=True)
-
         self.df_timeseries = df_timeseries
         logging.info('Metocean: timeseries read from file: "%s".' % self.file)
 
-    def _check_timestep_consistency(self, stat_inputs):
+    def _check_timestep_consistency(self, stat_inputs, ST):
         """
         Validates if :attr:`df_timeseries` timesteps always have the same time interval.
 
@@ -156,7 +155,6 @@ class Metocean():
             ValueError: time insterval is lower than 1 hour.
         """
         df_timeseries = deepcopy(self.df_timeseries)
-        df_timeseries.reset_index(inplace=True)
 
         for col in ['ws', 'hs', 'tp', 'wd']:
             if col not in df_timeseries.columns:
@@ -191,20 +189,22 @@ class Metocean():
         ts_end = df_timeseries["datetime"].max()
 
         # Check project lifetime coverage
-        if ts_start > start_date or ts_end < end_date:
-            e_ = (
-                f"Start project: {start_date}\nEnd project: {end_date}\n"
-                f"Start timeseries: {ts_start}\nEnd timeseries: {ts_end}"
-            )
-            error_text = "Metocean: the lifetime of the project is not included in timeseries timestep"
-            logging.error(f"{error_text}\n{e_}")
-            raise ValueError(f"{error_text}\n{e_}")
+        if not ST:
+            if ts_start > start_date or ts_end < end_date:
+                e_ = (
+                    f"Start project: {start_date}\nEnd project: {end_date}\n"
+                    f"Start timeseries: {ts_start}\nEnd timeseries: {ts_end}"
+                )
+                error_text = "Metocean: the lifetime of the project is not included in timeseries timestep"
+                logging.error(f"{error_text}\n{e_}")
+                raise ValueError(f"{error_text}\n{e_}")
 
         # Keep only the project lifetime
         self.df_timeseries = df_timeseries.loc[
             (df_timeseries["datetime"] >= start_date)
             & (df_timeseries["datetime"] <= end_date)
         ]
+        self.df_timeseries.set_index('datetime', inplace=True)
         
         
     def interpolate(self, out_dir: str=None):
@@ -244,15 +244,11 @@ class Metocean():
         df_timeseries_hour = deepcopy(self.df_timeseries)
         try:
             df_timeseries_hour = df_timeseries_hour.set_index("datetime").resample('1h').interpolate(
-                    method='linear',
-                    limit_direction='forward',
-                    axis=0
+                method='linear', limit_direction='forward', axis=0
             )
         except KeyError:
             df_timeseries_hour = df_timeseries_hour.resample('1h').interpolate(
-                    method='linear',
-                    limit_direction='forward',
-                    axis=0
+                method='linear', limit_direction='forward', axis=0
             )
         df_timeseries_hour = df_timeseries_hour.round(4)
 
@@ -576,7 +572,9 @@ class Metocean():
                     longitude=tseries_inputs.site_lon["value"],
                     h_ws_measurements=tseries_inputs.metocean_ws_height["value"],
                     stat_inputs=stat_inputs,
+                    ST=ST,
                     out_dir=os.path.join(run_dir, file_name.split('.')[0])
+                    
                 )
             return met
         

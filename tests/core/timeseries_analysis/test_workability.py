@@ -24,7 +24,10 @@ class TestWorkability(unittest.TestCase):
         cls._patch_timestep = patch.object(
             Metocean,
             "_check_timestep_consistency",
-            return_value=None
+            new=lambda self, stat_inputs, ST: self.df_timeseries.set_index(
+                "datetime",
+                inplace=True,
+            ),
         )
         cls._patch_timestep.start()
 
