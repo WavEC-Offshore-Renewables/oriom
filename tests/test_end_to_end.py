@@ -9,7 +9,7 @@ import builtins
 from pathlib import Path
 from contextlib import ExitStack
 from unittest.mock import patch
-from unittest import skip
+from unittest import skip, skipIf
 
 import numpy as np
 import pandas as pd
@@ -439,7 +439,7 @@ class TestMainEndToEnd(unittest.TestCase):
     # ------------------------------------------------------------------
     # SHORT-TERM O&M E2E TEST
     # ------------------------------------------------------------------
-
+    @skipIf(not ST_private, "ST private tests are not available")
     def test_ST_main_end_to_end_outputs(self):
         """
         Execute the Short-Term O&M workflow using a fixed local forecast.
@@ -447,7 +447,6 @@ class TestMainEndToEnd(unittest.TestCase):
         Compare result_0 and minimum_cost_run against golden CSV files.
         Limit ST iterations to result_0 ... result_5.
         """
-
         repo_root = self._repo_root()
 
         excel_dir = (
