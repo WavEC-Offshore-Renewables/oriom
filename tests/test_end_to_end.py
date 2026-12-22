@@ -4,6 +4,7 @@ import warnings
 import importlib
 import importlib.util
 import random
+import builtins
 
 from pathlib import Path
 from contextlib import ExitStack
@@ -37,6 +38,12 @@ try:
 except ModuleNotFoundError:
     check_files_spec = None
 
+try:
+    ST_private = importlib.util.find_spec(
+        "oriom.core.functions.private.user_inputs"
+    )
+except ModuleNotFoundError:
+    ST_private = None
 
 # ------------------------------------------------------------------
 # TEST CLASS
@@ -213,7 +220,7 @@ class TestMainEndToEnd(unittest.TestCase):
             )
 
             captured_results.append(result)
-
+            
             return result
 
         patcher = patch(
@@ -428,16 +435,17 @@ class TestMainEndToEnd(unittest.TestCase):
             actual_dir=actual_result0_dir,
         )
 
+
     # ------------------------------------------------------------------
     # SHORT-TERM O&M E2E TEST
     # ------------------------------------------------------------------
 
-    @skip("ST E2E test currently disabled.")
-    def test_ST_main_end_to_end_outputs_match_golden_csvs(self):
+    def test_ST_main_end_to_end_outputs(self):
         """
-        Execute the Short-Term O&M workflow through main.main().
+        Execute the Short-Term O&M workflow using a fixed local forecast.
 
-        Use a local forecast CSV when ORIOM_ST_FORECAST_CSV is set.
+        Compare result_0 and minimum_cost_run against golden CSV files.
+        Limit ST iterations to result_0 ... result_5.
         """
 
         repo_root = self._repo_root()
@@ -451,15 +459,65 @@ class TestMainEndToEnd(unittest.TestCase):
 
         failure_input_dir = excel_dir / "repo_public"
 
+        st_input_dir = excel_dir / "ST_test_user_data"
+        forecast_fixture = st_input_dir / "forecast.csv"
+
+        st_results_check_dir = excel_dir / "St_results_check"
+
+        expected_result0_dir = (
+            st_results_check_dir / "result_dir" / "result_0"
+        )
+
+        expected_average_dir = (
+            st_results_check_dir / "result_dir_avg" / "minimum_cost_run"
+        )
+
+        # ----------------------------------------------------------
+        # CHECK TEST INPUTS
+        # ----------------------------------------------------------
+
+        self.assertTrue(excel_dir.is_dir())
+        self.assertTrue((excel_dir / "form_test.xlsx").is_file())
+        self.assertTrue(st_input_dir.is_dir())
+        self.assertTrue(forecast_fixture.is_file())
+        self.assertTrue(failure_input_dir.is_dir())
+
         self.assertTrue(
-            excel_dir.is_dir(),
-            f"Excel directory not found: {excel_dir}",
+            expected_result0_dir.is_dir(),
+            f"Missing ST golden directory: {expected_result0_dir}",
         )
 
         self.assertTrue(
-            (excel_dir / "form_test.xlsx").is_file(),
-            "Missing form_test.xlsx",
+            expected_average_dir.is_dir(),
+            f"Missing ST golden directory: {expected_average_dir}",
         )
+
+        # ----------------------------------------------------------
+        # VALIDATE FIXED FORECAST
+        # ----------------------------------------------------------
+
+        forecast_content = forecast_fixture.read_text(
+            encoding="utf-8"
+        )
+
+        forecast_df = pd.read_csv(
+            forecast_fixture,
+            index_col=0,
+        )
+
+        forecast_df.index = pd.to_datetime(
+            forecast_df.index,
+            errors="coerce",
+        )
+
+        self.assertFalse(
+            forecast_df.empty or forecast_df.index.isna().any(),
+            "The fixed forecast must contain a valid datetime index.",
+        )
+
+        # ----------------------------------------------------------
+        # TEST CONFIGURATION
+        # ----------------------------------------------------------
 
         self._seed_random()
 
@@ -473,22 +531,35 @@ class TestMainEndToEnd(unittest.TestCase):
             "MOBILISATION_TO_ADD": {},
             "ENERGY_AVAILABILITY_CALCULATION": True,
             "ENERGY_STATISTICAL_CALCULATION": False,
-            "PROJECT_NAME": "test_E2E",
+            "PROJECT_NAME": "test_E2E_ST",
             "BASEFILES_FROM_EXCEL": False,
             "SOURCE_PATH_SHAREPOINT": "",
             "TIME_FAIL_OP_IMMEDIATELY": 0.02,
             "ST": True,
-            "DIRS_OVERWRITE_PATH": os.environ.get(
-                "ORIOM_ST_INPUT_DIR",
-                "ST_test_user_data",
-            ),
+            "DIRS_OVERWRITE_PATH": str(st_input_dir),
         }
-
-        choose_loc_values = [2, 5, 4]
 
         runner_patcher, captured_results = (
             self._patch_runner_capture()
         )
+
+        # ----------------------------------------------------------
+        # LIMIT ST ITERATIONS
+        # ----------------------------------------------------------
+
+        original_range = builtins.range
+
+        def limited_range(*args):
+            values = original_range(*args)
+
+            if len(args) == 1 and args[0] > 6:
+                return original_range(6)
+
+            return values
+
+        # ----------------------------------------------------------
+        # EXECUTE MAIN WORKFLOW
+        # ----------------------------------------------------------
 
         with ExitStack() as stack:
 
@@ -501,107 +572,39 @@ class TestMainEndToEnd(unittest.TestCase):
             )
 
             stack.enter_context(
-                self._patch_choose_loc(choose_loc_values)
+                patch(
+                    "oriom.core.functions.layout_power.aux_layout_power_func.choose_loc",
+                    return_value=3,
+                )
             )
 
             stack.enter_context(runner_patcher)
 
-            # ----------------------------------------------------------
-            # OPTIONAL LOCAL FORECAST
-            # ----------------------------------------------------------
-
-            forecast_setting = os.environ.get(
-                "ORIOM_ST_FORECAST_CSV"
+            stack.enter_context(
+                patch(
+                    "oriom.main.forecast_csv",
+                    return_value=forecast_content,
+                )
             )
 
-            if forecast_setting:
-
-                forecast_path = (
-                    Path(forecast_setting)
-                    .expanduser()
-                    .resolve()
+            # Patch range only in the runner module.
+            stack.enter_context(
+                patch.object(
+                    runner,
+                    "range",
+                    limited_range,
+                    create=True,
                 )
-
-                self.assertTrue(
-                    forecast_path.is_file(),
-                    (
-                        "ST forecast fixture does not exist: "
-                        f"{forecast_path}"
-                    ),
-                )
-
-                forecast_df = pd.read_csv(
-                    forecast_path,
-                    index_col=0,
-                )
-
-                forecast_df.index = pd.to_datetime(
-                    forecast_df.index,
-                    errors="coerce",
-                )
-
-                self.assertFalse(
-                    forecast_df.empty
-                    or forecast_df.index.isna().any(),
-                    (
-                        "ORIOM_ST_FORECAST_CSV must contain "
-                        "a valid datetime index."
-                    ),
-                )
-
-                class LocalForecastManager:
-
-                    def __init__(
-                        self,
-                        forecast_user_data,
-                        save_dir,
-                    ):
-                        self.timeseries_file = str(forecast_path)
-                        self.forecast_df = forecast_df
-
-                patched_modules = []
-
-                for module_name in (
-                    "oriom.core.functions.private.user_inputs",
-                    "oriom.inputs.user_inputs",
-                ):
-
-                    try:
-                        module = importlib.import_module(
-                            module_name
-                        )
-
-                    except ImportError:
-                        continue
-
-                    if hasattr(module, "Forecast_manager"):
-
-                        stack.enter_context(
-                            patch.object(
-                                module,
-                                "Forecast_manager",
-                                LocalForecastManager,
-                            )
-                        )
-
-                        patched_modules.append(module_name)
-
-                self.assertTrue(
-                    patched_modules,
-                    (
-                        "Cannot locate Forecast_manager "
-                        "to patch the local ST forecast."
-                    ),
-                )
-
-            # ----------------------------------------------------------
-            # EXECUTE MAIN
-            # ----------------------------------------------------------
+            )
 
             result = main.main(
                 files=["form_test"],
                 address_use=[str(excel_dir)],
             )
+
+        # ----------------------------------------------------------
+        # CHECK MAIN / RUNNER EXECUTION
+        # ----------------------------------------------------------
 
         self.assertIsNone(result)
 
@@ -615,124 +618,55 @@ class TestMainEndToEnd(unittest.TestCase):
 
         self.assertIsNotNone(dirs)
 
+        # ----------------------------------------------------------
+        # COMPARE RESULT_0
+        # ----------------------------------------------------------
+
         actual_result0_dir = (
             Path(dirs.result_dir) / "result_0"
         )
 
-        self.assertTrue(
-            actual_result0_dir.is_dir(),
-            f"ST result directory not found: {actual_result0_dir}",
+        self._assert_csv_dirs_equal(
+            expected_dir=expected_result0_dir,
+            actual_dir=actual_result0_dir,
         )
 
-        # --------------------------------------------------------------
-        # FIND ST GOLDEN DIRECTORY
-        # --------------------------------------------------------------
+        # ----------------------------------------------------------
+        # COMPARE AVERAGE / MINIMUM-COST RESULT
+        # ----------------------------------------------------------
 
-        golden_setting = os.environ.get(
-            "ORIOM_ST_GOLDEN_DIR"
+        actual_average_dir = (
+            Path(dirs.result_dir).parent
+            / "result_dir_avg"
+            / "minimum_cost_run"
         )
 
-        if golden_setting:
+        self._assert_csv_dirs_equal(
+            expected_dir=expected_average_dir,
+            actual_dir=actual_average_dir,
+        )
 
-            expected_st_dir = (
-                Path(golden_setting)
-                .expanduser()
-                .resolve()
-            )
+        # ----------------------------------------------------------
+        # CHECK FIXED FORECAST
+        # ----------------------------------------------------------
 
-            self.assertTrue(
-                expected_st_dir.is_dir(),
-                (
-                    "ST golden directory does not exist: "
-                    f"{expected_st_dir}"
-                ),
-            )
+        self.assertTrue(forecast_fixture.is_file())
 
-        else:
+        saved_forecast = forecast_fixture.read_text(
+            encoding="utf-8"
+        )
 
-            baseline_variant = (
-                "repo_private"
-                if check_files_spec
-                else "repo_public"
-            )
+        self.assertEqual(
+            saved_forecast,
+            forecast_content,
+            "The fixed forecast was unexpectedly modified.",
+        )
 
-            candidates = [
-                excel_dir
-                / baseline_variant
-                / "ST_result_0",
+        print(
+            "\nST simulation completed successfully. "
+            "Result_0 and average outputs match the golden CSV files."
+        )
 
-                excel_dir
-                / baseline_variant
-                / "result_0_ST",
-
-                excel_dir
-                / "ST_test_user_data"
-                / "result_0",
-            ]
-
-            expected_st_dir = next(
-                (
-                    folder
-                    for folder in candidates
-                    if folder.is_dir()
-                    and any(folder.glob("*.csv"))
-                ),
-                None,
-            )
-
-        # --------------------------------------------------------------
-        # COMPARE OR VALIDATE ST OUTPUTS
-        # --------------------------------------------------------------
-
-        if expected_st_dir is not None:
-
-            self._assert_csv_dirs_equal(
-                expected_dir=expected_st_dir,
-                actual_dir=actual_result0_dir,
-            )
-
-        else:
-
-            csv_files = sorted(
-                actual_result0_dir.glob("*.csv")
-            )
-
-            self.assertTrue(
-                csv_files,
-                (
-                    "ST simulation generated no CSV files "
-                    f"in {actual_result0_dir}"
-                ),
-            )
-
-            self.assertIn(
-                "kpi_yearly_final.csv",
-                {path.name for path in csv_files},
-                "Missing kpi_yearly_final.csv in ST output.",
-            )
-
-            for csv_path in csv_files:
-
-                with self.subTest(csv=csv_path.name):
-
-                    df = self._read_csv_normalized(csv_path)
-
-                    self.assertGreater(
-                        len(df.columns),
-                        0,
-                        f"CSV has no columns: {csv_path}",
-                    )
-
-            print(
-                "ST simulation completed. "
-                "CSV structure verified, but no ST golden "
-                "directory was found for numerical comparison."
-            )
-
-
-# ------------------------------------------------------------------
-# TEST EXECUTION
-# ------------------------------------------------------------------
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
