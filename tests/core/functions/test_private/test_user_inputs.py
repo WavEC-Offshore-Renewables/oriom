@@ -579,7 +579,182 @@ class TestPrepareAndMetoceanST(unittest.TestCase):
         self.assertIsNone(inputs.tseries.file_metocean_port["value"])
         self.assertEqual(inputs.tseries.file_metocean["value"], "forecast.csv")
 
+# ---------------------- Test save_yaml ---------------------- #
 
+class TestSaveYaml(unittest.TestCase):
+    """Verify YAML serialization of failures and operations."""
+
+    def setUp(self):
+        self.manager = user_inputs_module.user_input_overwrite()
+
+    def test_save_yaml_creates_failures_and_operation_files(self):
+        """
+        Save failures and operations into separate YAML files.
+        Each file must contain the corresponding serialized objects.
+        """
+        failures = [
+            DummyObject(
+                "fail_001",
+                name="Generator failure",
+                fail_rate=0.25,
+                potential_shutdown=True,
+                perc_shutdown=100,
+            ),
+            DummyObject(
+                "fail_002",
+                name="Gearbox failure",
+                fail_rate=0.10,
+                potential_shutdown=False,
+                perc_shutdown=0,
+            ),
+        ]
+
+        operations = {
+            "operations_corr_major": [
+                DummyObject("op_001", tech_cost=1000),
+                DummyObject("op_002", tech_cost=2000),
+            ],
+            "operations_tow": [
+                DummyObject("tow_001", tow_to_port=True),
+            ],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / "base_overwrite"
+
+            self.manager.save_yaml(
+                failures=failures,
+                operations=operations,
+                output_dir=str(output_dir),
+            )
+
+            # Check generated files.
+            expected_files = {
+                "failures.yaml",
+                "operations_corr_major.yaml",
+                "operations_tow.yaml",
+            }
+
+            self.assertEqual(
+                {path.name for path in output_dir.iterdir()},
+                expected_files,
+            )
+
+            # Read generated YAML files.
+            yaml = YAML(typ="safe")
+
+            with (output_dir / "failures.yaml").open(encoding="utf-8") as f:
+                failures_data = yaml.load(f)
+
+            with (output_dir / "operations_corr_major.yaml").open(encoding="utf-8") as f:
+                major_data = yaml.load(f)
+
+            with (output_dir / "operations_tow.yaml").open(encoding="utf-8") as f:
+                tow_data = yaml.load(f)
+
+        # Failures.
+        self.assertEqual(len(failures_data), 2)
+        self.assertEqual(failures_data[0]["id"], "fail_001")
+        self.assertEqual(failures_data[0]["name"], "Generator failure")
+        self.assertEqual(failures_data[0]["fail_rate"], 0.25)
+        self.assertTrue(failures_data[0]["potential_shutdown"])
+
+        self.assertEqual(failures_data[1]["id"], "fail_002")
+        self.assertFalse(failures_data[1]["potential_shutdown"])
+
+        # Major operations.
+        self.assertEqual(len(major_data), 2)
+        self.assertEqual(major_data[0]["id"], "op_001")
+        self.assertEqual(major_data[0]["tech_cost"], 1000)
+        self.assertEqual(major_data[1]["id"], "op_002")
+
+        # Tow operations.
+        self.assertEqual(len(tow_data), 1)
+        self.assertEqual(tow_data[0]["id"], "tow_001")
+        self.assertTrue(tow_data[0]["tow_to_port"])
+
+    def test_save_yaml_serializes_nested_objects_recursively(self):
+        """
+        Nested objects, dictionaries, lists and tuples must be
+        recursively converted into YAML-compatible structures.
+        """
+        failure = DummyObject(
+            "fail_001",
+            name="Cable failure",
+            metadata={
+                "level": "component",
+                "details": DummyObject(
+                    "detail_001",
+                    description="Dynamic cable",
+                    severity=3,
+                ),
+            },
+            affected_components=[
+                DummyObject("component_001", name="Cable"),
+                DummyObject("component_002", name="Connector"),
+            ],
+            tags=("electrical", "cable"),
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.manager.save_yaml(
+                failures=[failure],
+                operations={},
+                output_dir=tmp,
+            )
+
+            yaml_path = Path(tmp) / "failures.yaml"
+
+            self.assertTrue(yaml_path.is_file())
+
+            with yaml_path.open(encoding="utf-8") as f:
+                data = YAML(typ="safe").load(f)
+
+        failure_data = data[0]
+
+        self.assertEqual(failure_data["id"], "fail_001")
+        self.assertEqual(failure_data["metadata"]["level"], "component")
+
+        self.assertEqual(
+            failure_data["metadata"]["details"],
+            {
+                "id": "detail_001",
+                "description": "Dynamic cable",
+                "severity": 3,
+            },
+        )
+
+        self.assertEqual(
+            failure_data["affected_components"],
+            [
+                {"id": "component_001", "name": "Cable"},
+                {"id": "component_002", "name": "Connector"},
+            ],
+        )
+
+        self.assertEqual(
+            failure_data["tags"],
+            ["electrical", "cable"],
+        )
+
+    def test_save_yaml_creates_output_directory_if_missing(self):
+        """
+        save_yaml must create the output directory when it does not exist.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / "new_folder" / "base_overwrite"
+
+            self.assertFalse(output_dir.exists())
+
+            self.manager.save_yaml(
+                failures=[],
+                operations={},
+                output_dir=str(output_dir),
+            )
+
+            self.assertTrue(output_dir.is_dir())
+            self.assertTrue((output_dir / "failures.yaml").is_file())
+            
 class TestRunOverwrite(unittest.TestCase):
     """End-to-end orchestration tests using real YAML files and a mocked forecast."""
 
@@ -637,11 +812,31 @@ class TestRunOverwrite(unittest.TestCase):
             )
             self.assertEqual(inputs.general.failureevent_file["value"], tmp)
 
+            # Verify that save_yaml generated the base_overwrite files.
+            overwrite_dir = Path(tmp) / "base_overwrite"
+            self.assertTrue(overwrite_dir.is_dir())
+            
+            expected_files = {
+                "failures.yaml",
+                "operations_corr_major.yaml",
+                "operations_tow.yaml",
+                "operations_additional.yaml",
+                "total_operations.yaml",
+            }
+            self.assertEqual({path.name for path in overwrite_dir.iterdir()}, expected_files)
+            
+            yaml = YAML(typ="safe")
+            with (overwrite_dir / "failures.yaml").open(encoding="utf-8") as f:
+                saved_failures = yaml.load(f)
+            self.assertEqual([failure["id"] for failure in saved_failures], ["fail_001"])
+            self.assertEqual(saved_failures[0]["name"],"updated failure")
+            
         self.assertIsInstance(manager, user_inputs_module.user_input_overwrite)
         self.assertEqual([failure.id for failure in failures_out], ["fail_001"])
         self.assertIs(failures_out[0], selected_failure)
         self.assertEqual(selected_failure.name, "updated failure")
         self.assertEqual(selected_failure.fail_rate, 1)
+        self.assertEqual(selected_failure.perc_shutdown, 100)
         self.assertEqual(selected_failure.operation_triggered, "ofw_main")
         self.assertEqual(selected_failure.lead_time, 0)
         self.assertFalse(selected_failure.fail_variation)
@@ -781,6 +976,7 @@ class TestRunOverwrite(unittest.TestCase):
 
         self.assertEqual([failure.id for failure in failures], ["ofw_cb_dyn_fail"])
         self.assertEqual(cable_failure.fail_rate, 1)
+        self.assertEqual(cable_failure.perc_shutdown, 100)
         self.assertEqual(cable_failure.name, "dynamic cable")
         self.assertEqual(cable_failure.maintenance_strategy, "specific month")
         self.assertEqual([op.id for op in filtered_ops["operations_corr_major"]], ["ofw_mj1"])

@@ -531,8 +531,8 @@ class TestShortTermFailuresEvent(unittest.TestCase):
 
         result = self._generate([failure])
 
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result["id"].tolist(), ["large_array"])
+        self.assertEqual(len(result), 750)
+        self.assertEqual(result["id"].tolist(), ["large_array"]*len(result))
 
     def test_each_row_preserves_failure_metadata(self):
         """Repeated rows must retain their source failure's operation and strategy."""
