@@ -86,7 +86,10 @@ def choose_loc(
     component_level_power: list,
     date: datetime,
     list_failed: set = (),
-    tech: str = None
+    tech: str = None,
+    ST: bool = False,
+    fixed_locations: dict = {},
+    failure_id: str = None,
 ):
     '''
     Chooses the location of device that fail in the farm.
@@ -100,7 +103,9 @@ def choose_loc(
         component_level_power (list): list of string for level of component with power implemented
         list_failed (set): set of already failed component
         tech (str): technology analyzed
-
+        ST (bool): Flag for ST O&M
+        fixed_locations (dict): Dict of failure_id and loc
+        failure_id (str): Id of the failure
 
     Raises:
         ValueError: if the level of failure is not recognized.
@@ -108,7 +113,9 @@ def choose_loc(
     Returns:
         location of the event, node (int) /edge (tuple).
     '''
-
+    if ST and fixed_locations and failure_id in fixed_locations:
+        return fixed_locations[failure_id]
+    
     if level in FAILURE_NODE_LEVEL_LIST:
         if tech == 'PV':
             if any(keyword in level for keyword in ['device', 'string']):
@@ -152,6 +159,11 @@ def choose_loc(
     else:
         logging.error(f'{level} Layout perc: "device/edge" not recognized')
         raise ValueError(f'{level} Layout perc: "device/edge" not recognized')
+    
+    # Store location for ST O&M first run
+    if ST and failure_id not in fixed_locations:
+        fixed_locations[failure_id] = loc
+        
     return loc
 
 

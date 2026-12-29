@@ -148,7 +148,7 @@ def corrective_layout(
     metocean_timeseries: pd.DataFrame = pd.DataFrame(),
     STATISTIC_ENERGY = False,
     ST = False
-)-> (dict, dict):
+)-> tuple[dict, dict]:
 
     """Based on the log of events it picks the locations at which the operation is being performed.
     When the operation starts -> shutdown(Y/N)
@@ -236,7 +236,8 @@ def corrective_layout(
             n_lifetime=n_lifetime,
             n_devices=n_device_wtg,
             tech = tech1,
-            find_element_class = find_element_class
+            find_element_class = find_element_class,
+            ST=ST
         )
         if series_power_wind is None:
             _e = '"n_device_wtg" defined and "power_wind" not defined.'
@@ -266,7 +267,8 @@ def corrective_layout(
             n_lifetime=n_lifetime,
             n_devices=n_device_wec,
             tech = tech1,
-            find_element_class = find_element_class
+            find_element_class = find_element_class,
+            ST=ST
         )
         if series_power_wave is None:
             _e = '"n_device_wec" defined and "power_wave" not defined.'
@@ -299,7 +301,8 @@ def corrective_layout(
             find_element_class = find_element_class,
             n_strings_per_inv = n_strings_per_inv,
             n_pv_per_string = int(n_modules_per_strings),
-            max_failure_module=max_failure_module
+            max_failure_module=max_failure_module,
+            ST=ST
         )
 
         if series_power_pv is None:

@@ -18,7 +18,8 @@ class Find_Element:
         operations_stats_dict (dict): Dictionary of operations statistcs with items {oper.id: oper}
         vessels_dict (dict): Dictionary of vessels with items {vessels.id: vessels}
         failures_dict (dict): Dictionary of failures with items {failures.id: failures}
-
+        self.failures_location_ST (dict): ST O&M dictionary with failure_id associated to a loc
+        self.fixed_shutdown_ST (dict): ST O&M dictionary with failure_id associated to shutdown boolean
     """
 
     def __init__(self, operations: list, operations_stats: list, operations_stats_pmax: list, vessels: list, failures: list):
@@ -35,6 +36,8 @@ class Find_Element:
         self.vessels_dict = {}
         self.failures_dict = {}
         self.failures_dict_id = {}
+        self.failures_location_ST = {}
+        self.fixed_shutdown_ST = {}
 
         self._create_find_element_dict()
 

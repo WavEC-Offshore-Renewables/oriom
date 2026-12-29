@@ -206,57 +206,79 @@ def inspection_statistic_duration(oper_schedule, date_continuous, inspection):
 def shutdown_evaluation(
     log_events: pd.DataFrame,
     failures: list,
-    operation_log_file_stats: list,
-    inspections_port_stat: list,
-    inspections_site_stat: list,
+    find_element: object,
+    ST: bool
 ):
     """
-    Add the shutdown parameter to the dataframe due to failures and operations
+    Add the shutdown parameter to the dataframe due to failures and operations.
+    Failure shutdown randomly generated (fixed along various iteration if ST O&M)
+    Operation shutdown shutdown assigned by definition
 
     Args:
         log_events (pd.DataFrame): Log of all the events
             (failure,operation, inspection_port, inspection_site, mobilisation).
         failures (list): List of objects :class:`failures`
-        operation_log_file_stats (list): List of objectts :class:`OperationsCorrectiveStat` + `OperationsTowStat`.
-        inspections_port_stat (list): List of object :class:`InspectionsPortStat`.
-        inspections_site_stat (list): List of object :class:`InspectionsSiteStat`.
+        find_element (Find_Element): Initialized instance that provides fast access to operations,
+            vessels and failures via internal dictionaries.
+        ST (bool): Boolean to identify ST O&M analysis operations,
 
     Return:
         pd.DataFrame: log_events with shutdown parameters modified
     """
     log_events['shutdown'] = False
-
+    
+    # Shutdown failures
     if failures:
-        # Shutdown failures
-        dict_failures_shutdown = {}
-        for f in failures:
-            if f.potential_shutdown:
-                dict_failures_shutdown[f.id.lower()] = f.perc_shutdown
-        if len(dict_failures_shutdown) == 0:
-            logging.warning('LogDates: with "percentage_shutdown", all failures do not lead to shutdown')
+        # Reuse shutdown generate from first iteration if ST O&M
+        if ST and find_element.fixed_shutdown_ST:
+            mask_failure = ((
+                log_events['event'] == 'failure') & 
+                log_events['id'].isin(find_element.fixed_shutdown_ST)
+            )
 
-        df_failures_shutdown = log_events[log_events['event'] == 'failure']
-        df_failures_shutdown['id_'] = df_failures_shutdown['id'].str.split('.').str[0].str.lower()
+            log_events.loc[mask_failure, 'shutdown'] = (
+                log_events.loc[mask_failure, 'id']
+                .map(find_element.fixed_shutdown_ST).astype(bool)
+            )
+        # Generate random shutdown for each failure
+        else:
+            dict_failures_shutdown = {}
+            for f in failures:
+                if f.potential_shutdown:
+                    dict_failures_shutdown[f.id.lower()] = f.perc_shutdown
+            if len(dict_failures_shutdown) == 0:
+                logging.warning('LogDates: with "percentage_shutdown", no failure leads to a shutdown')
 
-        df_failures_shutdown = df_failures_shutdown[
-            df_failures_shutdown['id_'].isin(dict_failures_shutdown.keys())
-        ]
+            df_failures_shutdown = log_events[log_events['event'] == 'failure'].copy()
+            df_failures_shutdown['id_'] = df_failures_shutdown['id'].str.split('.').str[0].str.lower()
 
-        # Use perc shutdown for each failure
-        for f_id in dict_failures_shutdown:
-            perc_fail = dict_failures_shutdown[f_id]
-            perc_fail_adjusted = perc_fail / 100
-            df_specific_failure = df_failures_shutdown[df_failures_shutdown['id_'] == f_id]
-            idxs = df_specific_failure.index.tolist()
-            n = int(np.ceil(len(idxs) * (perc_fail_adjusted)))
-            if n > 0:
-                sample = random.sample(idxs, min(n, len(idxs)))
-                log_events.loc[sample, 'shutdown'] = True
+            df_failures_shutdown = df_failures_shutdown[
+                df_failures_shutdown['id_'].isin(dict_failures_shutdown.keys())
+            ]
 
+            # Use perc shutdown for each failure
+            for f_id in dict_failures_shutdown:
+                perc_fail = dict_failures_shutdown[f_id]
+                perc_fail_adjusted = perc_fail / 100
+                df_specific_failure = df_failures_shutdown[df_failures_shutdown['id_'] == f_id]
+                idxs = df_specific_failure.index.tolist()
+                n = int(np.ceil(len(idxs) * (perc_fail_adjusted)))
+                if n > 0:
+                    sample = random.sample(idxs, min(n, len(idxs)))
+                    log_events.loc[sample, 'shutdown'] = True
+
+            # Store shutdown generate from first iteration if ST O&M
+            if ST and not find_element.fixed_shutdown_ST:
+                find_element.fixed_shutdown_ST = (log_events.loc[
+                        log_events['event'] == 'failure',
+                        ['id', 'shutdown']
+                    ].set_index('id')['shutdown'].to_dict()
+                )
+    
     # Shutdown operations
     op_shutdown = {}
     # Find if the operations/inspections have a shutdown and map them in a dict
-    for op in operation_log_file_stats + inspections_site_stat + inspections_port_stat:
+    for op in find_element.operations_stats:
         if getattr(op, 'tow_operation',False):
             op_shutdown[op.id]
         else:
@@ -270,7 +292,7 @@ def shutdown_evaluation(
                 op_shutdown[op.id] = op.shutdown_dict
 
     op_shutdown = {op: v for op, v in op_shutdown.items() if v}
-    # Overwrite the shutdown column in log_events
+    # Overwrite the shutdown for operations in log_events
     mask = log_events['id'].isin(op_shutdown.keys())
     log_events.loc[mask, 'shutdown'] = True
 
