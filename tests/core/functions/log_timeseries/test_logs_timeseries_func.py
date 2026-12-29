@@ -2,9 +2,9 @@
 
 import unittest
 from datetime import datetime, timedelta
-
 import numpy as np
 import pandas as pd
+from unittest.mock import patch
 
 from oriom.core.functions.logs_timeseries import logs_timeseries_func
 
@@ -23,6 +23,10 @@ class DummyFailureForShutdown:
         self.potential_shutdown = potential_shutdown
         self.perc_shutdown = perc_shutdown
 
+class Finder_element:
+    def __init__(self, operations_stats):
+        self.fixed_shutdown_ST = {}
+        self.operations_stats = operations_stats
 
 class DummyOpStatShutdownDicts:
     """Have dict wtg/pv/wec, used in try."""
@@ -291,6 +295,7 @@ class TestInspectionStatisticDuration(unittest.TestCase):
 # ---------------------- Test shutdown_evaluation ---------------------- #
 
 class TestShutdownEvaluation(unittest.TestCase):
+
     def test_shutdown_evaluation_failures_all_marked_when_100_percent(self):
         """
         If perc_shutdown=100, all failures of that type
@@ -305,70 +310,223 @@ class TestShutdownEvaluation(unittest.TestCase):
         )
 
         failures = [
-            DummyFailureForShutdown("F_A", potential_shutdown=True, perc_shutdown=100),
-            DummyFailureForShutdown("F_B", potential_shutdown=False, perc_shutdown=100),
+            DummyFailureForShutdown(
+                "F_A",
+                potential_shutdown=True,
+                perc_shutdown=100,
+            ),
+            DummyFailureForShutdown(
+                "F_B",
+                potential_shutdown=False,
+                perc_shutdown=100,
+            ),
         ]
 
         out = logs_timeseries_func.shutdown_evaluation(
             log_events=df.copy(),
             failures=failures,
-            operation_log_file_stats=[],
-            inspections_port_stat=[],
-            inspections_site_stat=[],
+            find_element=Finder_element([]),
+            ST=False,
         )
 
-        # for F_A.* --> all True
         mask_A = out["id"].str.startswith("F_A")
-        self.assertTrue(out.loc[mask_A, "shutdown"].all())
-
-        # for F_B.* --> False (no potential_shutdown)
         mask_B = out["id"].str.startswith("F_B")
-        self.assertTrue((out.loc[mask_B, "shutdown"] == False).all())
+
+        self.assertTrue(out.loc[mask_A, "shutdown"].all())
+        self.assertFalse(out.loc[mask_B, "shutdown"].any())
+
+    def test_shutdown_evaluation_failures_without_potential_shutdown(self):
+        """
+        Failures without potential_shutdown must remain shutdown=False.
+        """
+        df = pd.DataFrame({
+            "event": ["failure", "failure"],
+            "id": ["F_A.1", "F_B.1"],
+        })
+
+        failures = [
+            DummyFailureForShutdown(
+                "F_A",
+                potential_shutdown=False,
+                perc_shutdown=100,
+            ),
+            DummyFailureForShutdown(
+                "F_B",
+                potential_shutdown=False,
+                perc_shutdown=50,
+            ),
+        ]
+
+        out = logs_timeseries_func.shutdown_evaluation(
+            log_events=df.copy(),
+            failures=failures,
+            find_element=Finder_element([]),
+            ST=False,
+        )
+
+        self.assertFalse(out["shutdown"].any())
+
+    def test_shutdown_evaluation_failures_random_non_ST(self):
+        """
+        In non-ST mode, the shutdown selection is randomly generated
+        according to perc_shutdown.
+        """
+        df = pd.DataFrame({"event": ["failure", "failure"], "id": ["F_A.1", "F_A.2"]})
+
+        failures = [
+            DummyFailureForShutdown(
+                "F_A",
+                potential_shutdown=True,
+                perc_shutdown=50,
+            ),
+        ]
+
+        find_element = Finder_element([])
+
+        # 50% of two failures means exactly one shutdown.
+        with patch.object(
+            logs_timeseries_func.random,
+            "sample",
+            return_value=[0],
+        ):
+            out = logs_timeseries_func.shutdown_evaluation(
+                log_events=df.copy(),
+                failures=failures,
+                find_element=find_element,
+                ST=False,
+            )
+
+        self.assertEqual(int(out["shutdown"].sum()),1,)
+        self.assertTrue(out.loc[0, "shutdown"])
+        self.assertFalse(out.loc[1, "shutdown"])
+
+    def test_shutdown_evaluation_failures_with_fixed_ST_dict(self):
+        """
+        In ST mode, an existing fixed_shutdown_ST dictionary must be reused.
+
+        Only failure events whose IDs are present in the dictionary
+        must be updated.
+        """
+        df = pd.DataFrame({
+            "event": ["failure", "failure", "failure", "operation"],
+            "id": ["F_A.1", "F_B.1", "F_B.2", "OP1"],
+        })
+
+        failures = [
+            DummyFailureForShutdown(
+                "F_A",
+                potential_shutdown=True,
+                perc_shutdown=100,
+            ),
+            DummyFailureForShutdown(
+                "F_B",
+                potential_shutdown=True,
+                perc_shutdown=100,
+            ),
+        ]
+
+        find_element = Finder_element([])
+        find_element.fixed_shutdown_ST = {
+            "F_A.1": False,
+            "F_B.1": False,
+            "F_B.2": True,
+        }
+
+        out = logs_timeseries_func.shutdown_evaluation(
+            log_events=df.copy(),
+            failures=failures,
+            find_element=find_element,
+            ST=True,
+        )
+
+        self.assertEqual(out["shutdown"].tolist(),[False, False, True, False],)
+        # The fixed dictionary must not be regenerated.
+        self.assertEqual(
+            find_element.fixed_shutdown_ST,
+            {
+                "F_A.1": False,
+                "F_B.1": False,
+                "F_B.2": True,
+            },
+        )
+
+    def test_shutdown_evaluation_failures_initialize_fixed_ST_dict(self):
+        """
+        In ST mode, if fixed_shutdown_ST is empty, the randomly generated
+        shutdown selection must be stored for subsequent iterations.
+        """
+        df = pd.DataFrame({
+            "event": ["failure", "failure"],
+            "id": ["F_A.1", "F_A.2"],
+        })
+
+        failures = [
+            DummyFailureForShutdown(
+                "F_A",
+                potential_shutdown=True,
+                perc_shutdown=50,
+            ),
+        ]
+
+        find_element = Finder_element([])
+
+        # 50% of two failures means exactly one shutdown.
+        with patch.object(
+            logs_timeseries_func.random,
+            "sample",
+            return_value=[0],
+        ):
+            out = logs_timeseries_func.shutdown_evaluation(
+                log_events=df.copy(),
+                failures=failures,
+                find_element=find_element,
+                ST=True,
+            )
+
+        self.assertEqual(out["shutdown"].tolist(),[True, False],)
+        self.assertEqual(find_element.fixed_shutdown_ST, {"F_A.1": True,"F_A.2": False})
 
     def test_shutdown_evaluation_operations_with_dicts(self):
         """
-        If operation has wtg/pv/wec dicts with at least one True, all lines with that ID
-        should be marked as shutdown=True.
+        If operation has wtg/pv/wec dictionaries with at least one True,
+        all log rows with that operation ID must be marked as shutdown=True.
         """
-        df = pd.DataFrame(
-            {
-                "event": ["operation", "operation", "failure"],
-                "id": ["OP1", "OP1", "F1.1"],
-            }
-        )
-
-        failures = []
+        df = pd.DataFrame({
+            "event": ["operation", "operation", "failure"],
+            "id": ["OP1", "OP1", "F1.1"],
+        })
 
         op_stats = [
-            DummyOpStatShutdownDicts("OP1", wtg=True, pv=False, wec=False),
+            DummyOpStatShutdownDicts(
+                "OP1",
+                wtg=True,
+                pv=False,
+                wec=False,
+            ),
         ]
 
         out = logs_timeseries_func.shutdown_evaluation(
             log_events=df.copy(),
-            failures=failures,
-            operation_log_file_stats=op_stats,
-            inspections_port_stat=[],
-            inspections_site_stat=[],
+            failures=[],
+            find_element=Finder_element(op_stats),
+            ST=False,
         )
 
         mask_op = out["id"] == "OP1"
-        self.assertTrue(out.loc[mask_op, "shutdown"].all())
-        #Failure without shutdown info must remain False (or NaN -> we treat it as not True)
         mask_fail = out["id"] == "F1.1"
-        self.assertTrue((out.loc[mask_fail, "shutdown"] == False).all())
+
+        self.assertTrue(out.loc[mask_op, "shutdown"].all())
+        self.assertFalse(out.loc[mask_fail, "shutdown"].any())
 
     def test_shutdown_evaluation_operations_with_shutdown_dict_fallback(self):
         """
-        If the object does not have the wtg/pv/wec dicts, it must use shutdown_dict (branch except).
+        If the object does not have wtg/pv/wec dictionaries,
+        shutdown_dict must be used as fallback.
         """
-        df = pd.DataFrame(
-            {
-                "event": ["operation", "operation"],
-                "id": ["OPX", "OPY"],
-            }
-        )
-
-        failures = []
+        df = pd.DataFrame({
+            "event": ["operation", "operation"],
+            "id": ["OPX", "OPY"],
+        })
 
         op_stats = [
             DummyOpStatShutdownFlag("OPX", shutdown_dict=True),
@@ -377,16 +535,47 @@ class TestShutdownEvaluation(unittest.TestCase):
 
         out = logs_timeseries_func.shutdown_evaluation(
             log_events=df.copy(),
-            failures=failures,
-            operation_log_file_stats=op_stats,
-            inspections_port_stat=[],
-            inspections_site_stat=[],
+            failures=[],
+            find_element=Finder_element(op_stats),
+            ST=False,
         )
 
         self.assertTrue(out.loc[out["id"] == "OPX", "shutdown"].all())
-        self.assertTrue((out.loc[out["id"] == "OPY", "shutdown"] == False).all())
+        self.assertFalse(out.loc[out["id"] == "OPY", "shutdown"].any())
 
+    def test_shutdown_evaluation_operations_with_all_dicts_false(self):
+        """
+        If all wtg/pv/wec shutdown dictionaries contain only False,
+        the operation must not cause a shutdown.
+        """
+        df = pd.DataFrame({
+            "event": ["operation", "operation"],
+            "id": ["OP1", "OP2"],
+        })
 
+        op_stats = [
+            DummyOpStatShutdownDicts(
+                "OP1",
+                wtg=False,
+                pv=False,
+                wec=False,
+            ),
+            DummyOpStatShutdownDicts(
+                "OP2",
+                wtg=False,
+                pv=False,
+                wec=False,
+            ),
+        ]
+
+        out = logs_timeseries_func.shutdown_evaluation(
+            log_events=df.copy(),
+            failures=[],
+            find_element=Finder_element(op_stats),
+            ST=False,
+        )
+
+        self.assertFalse(out["shutdown"].any())
 
 if __name__ == "__main__":
     unittest.main()

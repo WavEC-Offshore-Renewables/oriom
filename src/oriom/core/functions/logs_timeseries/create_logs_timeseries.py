@@ -141,9 +141,8 @@ def create_logs_timeseries_file(
     log_events = logs_timeseries_func.shutdown_evaluation(
         log_events = log_events,
         failures = failures,
-        operation_log_file_stats = operation_log_file_stats,
-        inspections_port_stat = inspections_port_stat,
-        inspections_site_stat = inspections_site_stat,
+        find_element = find_element_class,
+        ST = getattr(inputs.tseries, "ST_O_M", False),
     )
 
     log_events = log_events[log_events['d_trigger'] < CUTOFF_DATE]
