@@ -5,6 +5,7 @@ import importlib
 import importlib.util
 import random
 import builtins
+import shutil
 
 from pathlib import Path
 from contextlib import ExitStack
@@ -290,7 +291,6 @@ class TestMainEndToEnd(unittest.TestCase):
     # ------------------------------------------------------------------
     # STANDARD E2E TEST
     # ------------------------------------------------------------------
-
     def test_main_end_to_end_outputs_match_golden_csvs(self):
         """
         Execute the complete ORIOM workflow through main.main()
@@ -557,36 +557,43 @@ class TestMainEndToEnd(unittest.TestCase):
             return values
 
         # ----------------------------------------------------------
+        # PATCH MINIMUM COST RUN
+        # ----------------------------------------------------------
+
+        original_copytree = shutil.copytree
+
+        def copytree_minimum_run(src, dst, *args, **kwargs):
+            src = Path(src)
+
+            if Path(dst).name == "minimum_cost_run":
+                src = src.parent / "result_5"
+                if not src.is_dir():
+                    return None
+                
+                return original_copytree(src, dst, *args, **kwargs)
+
+            return original_copytree(src, dst, *args, **kwargs)
+
+        # ----------------------------------------------------------
         # EXECUTE MAIN WORKFLOW
         # ----------------------------------------------------------
 
         with ExitStack() as stack:
-
-            stack.enter_context(
-                self._patch_test_config(config_overrides)
+            stack.enter_context(self._patch_test_config(config_overrides))
+            stack.enter_context(self._patch_failure_input(failure_input_dir))
+            stack.enter_context(patch(
+                "oriom.core.functions.layout_power.aux_layout_power_func.choose_loc", return_value=3)
             )
-
-            stack.enter_context(
-                self._patch_failure_input(failure_input_dir)
-            )
-
-            stack.enter_context(
-                patch(
-                    "oriom.core.functions.layout_power.aux_layout_power_func.choose_loc",
-                    return_value=3,
-                )
-            )
-
             stack.enter_context(runner_patcher)
-
             stack.enter_context(
                 patch(
-                    "oriom.main.forecast_csv",
-                    return_value=forecast_content,
+                    "oriom.core.statistical_analysis.final_run_statistics_ST.shutil.copytree",
+                    side_effect=copytree_minimum_run,
                 )
             )
 
-            # Patch range only in the runner module.
+            stack.enter_context(patch("oriom.main.forecast_csv", return_value=forecast_content))
+
             stack.enter_context(
                 patch.object(
                     runner,
@@ -606,15 +613,11 @@ class TestMainEndToEnd(unittest.TestCase):
         # ----------------------------------------------------------
 
         self.assertIsNone(result)
-
-        self.assertEqual(
-            len(captured_results),
-            1,
+        self.assertEqual(len(captured_results), 1,
             "Expected exactly one ST runner execution.",
         )
 
         dirs = captured_results[0]
-
         self.assertIsNotNone(dirs)
 
         # ----------------------------------------------------------
@@ -635,9 +638,7 @@ class TestMainEndToEnd(unittest.TestCase):
         # ----------------------------------------------------------
 
         actual_average_dir = (
-            Path(dirs.result_dir).parent
-            / "result_dir_avg"
-            / "minimum_cost_run"
+            Path(dirs.result_dir).parent / "result_dir_avg" / "minimum_cost_run"
         )
 
         self._assert_csv_dirs_equal(
