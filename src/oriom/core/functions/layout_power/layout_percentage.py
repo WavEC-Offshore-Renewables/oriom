@@ -28,7 +28,8 @@ def return_percentage(
     find_element_class: object,
     n_strings_per_inv: int = None,
     n_pv_per_string: int = None,
-    max_failure_module: int = None
+    max_failure_module: int = None,
+    ST: bool = False
 ) -> pd.DataFrame:
 
 
@@ -61,6 +62,7 @@ def return_percentage(
         n_strings_per_inv (:obj:int, *optional*): number of string each inverter
         n_pv_per_strings (:obj:int, *optional*): number of modules each string
         max_failure_module (:obj:int, *optional*): number of failed module allowed each string
+        ST (bool): Flag for ST O&M
 
     Raises:
         ValueError: "shut/fix" not recognized.
@@ -195,7 +197,10 @@ def return_percentage(
                         component_level_power=COMPONENT_LEVEL_POWER,
                         date=date,
                         list_failed=device_shutted,
-                        tech=tech2
+                        tech=tech2,
+                        ST=ST,
+                        fixed_locations=find_element_class.failures_location_ST,
+                        failure_id=failure_id,
                     )
 
                     r["loc"] = loc
